@@ -43,10 +43,10 @@ static const NSTimeInterval WCLiquidGlassChatRefreshOffsetLogMinInterval = 0.2;
 @property(nonatomic) CGRect frame;
 @property(nonatomic) CGSize windowSize;
 @property(nonatomic) BOOL hasFrame;
+@property(nonatomic) CGFloat topInset;
+@property(nonatomic) BOOL hasTopInset;
 @property(nonatomic) CGPoint savedOffset;
 @property(nonatomic) BOOL hasSavedOffset;
-@property(nonatomic) CGPoint savedKeyboardOffset;
-@property(nonatomic) BOOL hasSavedKeyboardOffset;
 @end
 
 @implementation WCLiquidGlassChatRefreshBaseline
@@ -55,8 +55,6 @@ static const NSTimeInterval WCLiquidGlassChatRefreshOffsetLogMinInterval = 0.2;
 static BOOL WCLiquidGlassChatRefreshCorruptionWindowActive = NO;
 static NSUInteger WCLiquidGlassChatRefreshCorruptionGeneration = 0;
 
-// 0 = keyboard hidden, 1 = keyboard shown, 2 = keyboard dismissing
-static NSInteger WCLiquidGlassChatRefreshKeyboardState = 0;
 
 static NSMapTable *WCLiquidGlassChatRefreshBaselines(void) {
     static NSMapTable *map;
@@ -179,15 +177,46 @@ static void WCLiquidGlassChatRefreshLogTable(UITableView *tableView, NSString *f
 static void WCLiquidGlassChatRefreshSetContentInset(UITableView *self, SEL selector, UIEdgeInsets inset) {
     BOOL watched = WCLiquidGlassChatRefreshIsChatContentTable(self);
     UIEdgeInsets before = watched ? self.contentInset : UIEdgeInsetsZero;
-    if (WCLiquidGlassOriginalRefreshSetContentInset) {
-        WCLiquidGlassOriginalRefreshSetContentInset(self, selector, inset);
+    UIEdgeInsets applied = inset;
+    BOOL restored = NO;
+    if (watched) {
+        UIWindow *window = self.window;
+        WCLiquidGlassChatRefreshBaseline *baseline = WCLiquidGlassChatRefreshBaselineForTable(self, NO);
+        if (WCLiquidGlassChatRefreshCorruptionWindowActive &&
+            baseline.hasTopInset &&
+            baseline.hasFrame &&
+            window &&
+            CGSizeEqualToSize(baseline.windowSize, window.bounds.size) &&
+            fabs(inset.top - baseline.topInset) > 1.0) {
+            applied.top = baseline.topInset;
+            restored = YES;
+        } else if (!WCLiquidGlassChatRefreshCorruptionWindowActive &&
+                   WCLiquidGlassChatRefreshSceneForegroundActive()) {
+            WCLiquidGlassChatRefreshBaseline *writable = WCLiquidGlassChatRefreshBaselineForTable(self, YES);
+            writable.topInset = inset.top;
+            writable.hasTopInset = YES;
+        }
     }
-    if (!watched || UIEdgeInsetsEqualToEdgeInsets(before, inset)) {
+    if (WCLiquidGlassOriginalRefreshSetContentInset) {
+        WCLiquidGlassOriginalRefreshSetContentInset(self, selector, applied);
+    }
+    if (!watched) {
+        return;
+    }
+    if (restored) {
+        [WCLiquidGlassCrashLogger.sharedLogger recordEvent:[NSString stringWithFormat:
+            @"ChatRefresh table(%p) setInset restored topInset %.1f -> %.1f",
+            self,
+            inset.top,
+            applied.top]];
+        return;
+    }
+    if (UIEdgeInsetsEqualToEdgeInsets(before, applied)) {
         return;
     }
     WCLiquidGlassChatRefreshLogTable(self,
         @"setInset {t%.1f l%.1f b%.1f r%.1f} <- {t%.1f l%.1f b%.1f r%.1f}",
-        inset.top, inset.left, inset.bottom, inset.right,
+        applied.top, applied.left, applied.bottom, applied.right,
         before.top, before.left, before.bottom, before.right);
 }
 
@@ -225,56 +254,12 @@ static void WCLiquidGlassChatRefreshLogOffsetChange(UITableView *self,
         self.contentSize.width, self.contentSize.height]];
 }
 
-static CGPoint WCLiquidGlassChatRefreshKeyboardAdjustedOffset(UITableView *self,
-                                                              CGPoint offset,
-                                                              BOOL *redirected) {
-    *redirected = NO;
-    if (!WCLiquidGlassChatRefreshIsChatContentTable(self)) {
-        return offset;
-    }
-    WCLiquidGlassChatRefreshBaseline *baseline = WCLiquidGlassChatRefreshBaselineForTable(self, NO);
-    if (WCLiquidGlassChatRefreshKeyboardState == 0) {
-        if (baseline && !WCLiquidGlassChatRefreshCorruptionWindowActive) {
-            baseline.savedKeyboardOffset = offset;
-            baseline.hasSavedKeyboardOffset = YES;
-        }
-        return offset;
-    }
-    if (WCLiquidGlassChatRefreshKeyboardState == 1) {
-        if (baseline && (self.tracking || self.decelerating)) {
-            baseline.savedKeyboardOffset = offset;
-            baseline.hasSavedKeyboardOffset = YES;
-        }
-        return offset;
-    }
-    if (WCLiquidGlassChatRefreshKeyboardState != 2 || !baseline.hasSavedKeyboardOffset) {
-        return offset;
-    }
-    CGPoint target = baseline.savedKeyboardOffset;
-    CGFloat maxOffsetY = self.contentSize.height +
-        self.adjustedContentInset.bottom - self.bounds.size.height;
-    CGFloat minOffsetY = -self.adjustedContentInset.top;
-    target.y = MIN(MAX(target.y, minOffsetY), MAX(maxOffsetY, minOffsetY));
-    if (fabs(offset.y - target.y) <= 1.0) {
-        return offset;
-    }
-    [WCLiquidGlassCrashLogger.sharedLogger recordEvent:[NSString stringWithFormat:
-        @"ChatRefresh keyboard redirect offset table(%p) %.1f -> %.1f",
-        self,
-        offset.y,
-        target.y]];
-    *redirected = YES;
-    return target;
-}
-
 static void WCLiquidGlassChatRefreshSetContentOffset(UITableView *self, SEL selector, CGPoint offset) {
-    BOOL redirected = NO;
-    CGPoint applied = WCLiquidGlassChatRefreshKeyboardAdjustedOffset(self, offset, &redirected);
     BOOL idle = !self.tracking && !self.decelerating;
     BOOL watched = idle && WCLiquidGlassChatRefreshIsChatContentTable(self);
     CGPoint before = watched ? self.contentOffset : CGPointZero;
     if (WCLiquidGlassOriginalRefreshSetContentOffset) {
-        WCLiquidGlassOriginalRefreshSetContentOffset(self, selector, applied);
+        WCLiquidGlassOriginalRefreshSetContentOffset(self, selector, offset);
     }
     if (watched) {
         WCLiquidGlassChatRefreshLogOffsetChange(self, before, NO);
@@ -285,13 +270,11 @@ static void WCLiquidGlassChatRefreshSetContentOffsetAnimated(UITableView *self,
                                                              SEL selector,
                                                              CGPoint offset,
                                                              BOOL animated) {
-    BOOL redirected = NO;
-    CGPoint applied = WCLiquidGlassChatRefreshKeyboardAdjustedOffset(self, offset, &redirected);
     BOOL idle = !self.tracking && !self.decelerating;
     BOOL watched = idle && WCLiquidGlassChatRefreshIsChatContentTable(self);
     CGPoint before = watched ? self.contentOffset : CGPointZero;
     if (WCLiquidGlassOriginalRefreshSetContentOffsetAnimated) {
-        WCLiquidGlassOriginalRefreshSetContentOffsetAnimated(self, selector, applied, animated);
+        WCLiquidGlassOriginalRefreshSetContentOffsetAnimated(self, selector, offset, animated);
     }
     if (watched) {
         WCLiquidGlassChatRefreshLogOffsetChange(self, before, animated);
@@ -698,30 +681,6 @@ static void WCLiquidGlassChatRefreshRegisterLifecycleObservers(void) {
                     duration.doubleValue]];
             }];
         }
-        [NSNotificationCenter.defaultCenter addObserverForName:UIKeyboardWillShowNotification
-                                                        object:nil
-                                                         queue:NSOperationQueue.mainQueue
-                                                    usingBlock:^(__unused NSNotification *notification) {
-            WCLiquidGlassChatRefreshKeyboardState = 1;
-        }];
-        [NSNotificationCenter.defaultCenter addObserverForName:UIKeyboardWillHideNotification
-                                                        object:nil
-                                                         queue:NSOperationQueue.mainQueue
-                                                    usingBlock:^(__unused NSNotification *notification) {
-            if (WCLiquidGlassChatRefreshKeyboardState == 1) {
-                WCLiquidGlassChatRefreshKeyboardState = 2;
-            }
-        }];
-        [NSNotificationCenter.defaultCenter addObserverForName:UIKeyboardDidHideNotification
-                                                        object:nil
-                                                         queue:NSOperationQueue.mainQueue
-                                                    usingBlock:^(__unused NSNotification *notification) {
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.4 * NSEC_PER_SEC)),
-                           dispatch_get_main_queue(),
-                           ^{
-                WCLiquidGlassChatRefreshKeyboardState = 0;
-            });
-        }];
         [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationWillResignActiveNotification
                                                         object:nil
                                                          queue:NSOperationQueue.mainQueue
