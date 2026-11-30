@@ -547,31 +547,6 @@ static void WCLiquidGlassChatRefreshCaptureKeyboardOffsets(void) {
     }
 }
 
-static void WCLiquidGlassChatRefreshRestoreKeyboardOffsets(void) {
-    NSMutableArray<UITableView *> *tables = [NSMutableArray array];
-    WCLiquidGlassChatRefreshCollectAllChatTables(tables);
-    for (UITableView *tableView in tables) {
-        WCLiquidGlassChatRefreshBaseline *baseline = WCLiquidGlassChatRefreshBaselineForTable(tableView, NO);
-        if (!baseline.hasSavedKeyboardOffset) {
-            continue;
-        }
-        baseline.hasSavedKeyboardOffset = NO;
-        CGPoint target = baseline.savedKeyboardOffset;
-        CGFloat maxOffsetY = tableView.contentSize.height +
-            tableView.adjustedContentInset.bottom - tableView.bounds.size.height;
-        CGFloat minOffsetY = -tableView.adjustedContentInset.top;
-        target.y = MIN(MAX(target.y, minOffsetY), MAX(maxOffsetY, minOffsetY));
-        if (fabs(tableView.contentOffset.y - target.y) > 2.0) {
-            CGFloat beforeOffsetY = tableView.contentOffset.y;
-            [tableView setContentOffset:target animated:NO];
-            [WCLiquidGlassCrashLogger.sharedLogger recordEvent:[NSString stringWithFormat:
-                @"ChatRefresh keyboard restored offset table(%p) %.1f -> %.1f",
-                tableView,
-                beforeOffsetY,
-                target.y]];
-        }
-    }
-}
 
 static void WCLiquidGlassChatRefreshCaptureChatOffsets(void) {
     NSMutableArray<UITableView *> *tables = [NSMutableArray array];
