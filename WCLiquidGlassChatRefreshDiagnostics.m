@@ -45,6 +45,8 @@ static const NSTimeInterval WCLiquidGlassChatRefreshOffsetLogMinInterval = 0.2;
 @property(nonatomic) BOOL hasFrame;
 @property(nonatomic) CGPoint savedOffset;
 @property(nonatomic) BOOL hasSavedOffset;
+@property(nonatomic) CGPoint savedKeyboardOffset;
+@property(nonatomic) BOOL hasSavedKeyboardOffset;
 @end
 
 @implementation WCLiquidGlassChatRefreshBaseline
@@ -478,6 +480,57 @@ static void WCLiquidGlassChatRefreshCollectMessageTables(UIView *view,
     }
 }
 
+static void WCLiquidGlassChatRefreshCollectAllChatTables(NSMutableArray<UITableView *> *results) {
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (![scene isKindOfClass:UIWindowScene.class]) {
+            continue;
+        }
+        for (UIWindow *window in ((UIWindowScene *)scene).windows) {
+            WCLiquidGlassChatRefreshCollectMessageTables(window, 0, results);
+        }
+    }
+}
+
+static void WCLiquidGlassChatRefreshCaptureKeyboardOffsets(void) {
+    NSMutableArray<UITableView *> *tables = [NSMutableArray array];
+    WCLiquidGlassChatRefreshCollectAllChatTables(tables);
+    for (UITableView *tableView in tables) {
+        WCLiquidGlassChatRefreshBaseline *baseline = WCLiquidGlassChatRefreshBaselineForTable(tableView, YES);
+        baseline.savedKeyboardOffset = tableView.contentOffset;
+        baseline.hasSavedKeyboardOffset = YES;
+        [WCLiquidGlassCrashLogger.sharedLogger recordEvent:[NSString stringWithFormat:
+            @"ChatRefresh captured keyboard offset table(%p) %.1f",
+            tableView,
+            tableView.contentOffset.y]];
+    }
+}
+
+static void WCLiquidGlassChatRefreshRestoreKeyboardOffsets(void) {
+    NSMutableArray<UITableView *> *tables = [NSMutableArray array];
+    WCLiquidGlassChatRefreshCollectAllChatTables(tables);
+    for (UITableView *tableView in tables) {
+        WCLiquidGlassChatRefreshBaseline *baseline = WCLiquidGlassChatRefreshBaselineForTable(tableView, NO);
+        if (!baseline.hasSavedKeyboardOffset) {
+            continue;
+        }
+        baseline.hasSavedKeyboardOffset = NO;
+        CGPoint target = baseline.savedKeyboardOffset;
+        CGFloat maxOffsetY = tableView.contentSize.height +
+            tableView.adjustedContentInset.bottom - tableView.bounds.size.height;
+        CGFloat minOffsetY = -tableView.adjustedContentInset.top;
+        target.y = MIN(MAX(target.y, minOffsetY), MAX(maxOffsetY, minOffsetY));
+        if (fabs(tableView.contentOffset.y - target.y) > 2.0) {
+            CGFloat beforeOffsetY = tableView.contentOffset.y;
+            [tableView setContentOffset:target animated:NO];
+            [WCLiquidGlassCrashLogger.sharedLogger recordEvent:[NSString stringWithFormat:
+                @"ChatRefresh keyboard restored offset table(%p) %.1f -> %.1f",
+                tableView,
+                beforeOffsetY,
+                target.y]];
+        }
+    }
+}
+
 static void WCLiquidGlassChatRefreshCaptureChatOffsets(void) {
     NSMutableArray<UITableView *> *tables = [NSMutableArray array];
     for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
@@ -648,6 +701,22 @@ static void WCLiquidGlassChatRefreshRegisterLifecycleObservers(void) {
                     duration.doubleValue]];
             }];
         }
+        [NSNotificationCenter.defaultCenter addObserverForName:UIKeyboardWillShowNotification
+                                                        object:nil
+                                                         queue:NSOperationQueue.mainQueue
+                                                    usingBlock:^(__unused NSNotification *notification) {
+            WCLiquidGlassChatRefreshCaptureKeyboardOffsets();
+        }];
+        [NSNotificationCenter.defaultCenter addObserverForName:UIKeyboardDidHideNotification
+                                                        object:nil
+                                                         queue:NSOperationQueue.mainQueue
+                                                    usingBlock:^(__unused NSNotification *notification) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)),
+                           dispatch_get_main_queue(),
+                           ^{
+                WCLiquidGlassChatRefreshRestoreKeyboardOffsets();
+            });
+        }];
         [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationWillResignActiveNotification
                                                         object:nil
                                                          queue:NSOperationQueue.mainQueue
