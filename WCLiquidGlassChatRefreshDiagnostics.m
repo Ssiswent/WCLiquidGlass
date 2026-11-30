@@ -505,9 +505,6 @@ static void WCLiquidGlassChatRefreshRepairForegroundChat(void) {
         if (![scene isKindOfClass:UIWindowScene.class]) {
             continue;
         }
-        if (scene.activationState != UISceneActivationStateForegroundActive) {
-            continue;
-        }
         for (UIWindow *window in ((UIWindowScene *)scene).windows) {
             WCLiquidGlassChatRefreshCollectMessageTables(window, 0, tables);
         }
@@ -568,7 +565,6 @@ static void WCLiquidGlassChatRefreshRepairForegroundChat(void) {
 
         WCLiquidGlassChatRefreshBaseline *baseline = WCLiquidGlassChatRefreshBaselineForTable(tableView, NO);
         if (baseline.hasSavedOffset) {
-            baseline.hasSavedOffset = NO;
             CGPoint target = baseline.savedOffset;
             CGFloat maxOffsetY = tableView.contentSize.height +
                 tableView.adjustedContentInset.bottom - tableView.bounds.size.height;
@@ -635,6 +631,12 @@ static void WCLiquidGlassChatRefreshRegisterLifecycleObservers(void) {
             WCLiquidGlassChatRefreshCorruptionWindowActive = YES;
             WCLiquidGlassChatRefreshCorruptionGeneration += 1;
             WCLiquidGlassChatRefreshCaptureChatOffsets();
+        }];
+        [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationWillEnterForegroundNotification
+                                                        object:nil
+                                                         queue:NSOperationQueue.mainQueue
+                                                    usingBlock:^(__unused NSNotification *notification) {
+            WCLiquidGlassChatRefreshRepairForegroundChat();
         }];
         [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification
                                                         object:nil
