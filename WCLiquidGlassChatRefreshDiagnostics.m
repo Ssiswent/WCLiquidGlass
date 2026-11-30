@@ -39,6 +39,58 @@ static const NSTimeInterval WCLiquidGlassChatRefreshOffsetLogMinInterval = 0.2;
 @implementation WCLiquidGlassChatRefreshOffsetLogState
 @end
 
+@interface WCLiquidGlassChatRefreshBaseline : NSObject
+@property(nonatomic) CGRect frame;
+@property(nonatomic) CGSize windowSize;
+@property(nonatomic) BOOL hasFrame;
+@property(nonatomic) CGPoint savedOffset;
+@property(nonatomic) BOOL hasSavedOffset;
+@end
+
+@implementation WCLiquidGlassChatRefreshBaseline
+@end
+
+static BOOL WCLiquidGlassChatRefreshCorruptionWindowActive = NO;
+static NSUInteger WCLiquidGlassChatRefreshCorruptionGeneration = 0;
+
+static NSMapTable *WCLiquidGlassChatRefreshBaselines(void) {
+    static NSMapTable *map;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        map = [NSMapTable weakToStrongObjectsMapTable];
+    });
+    return map;
+}
+
+static WCLiquidGlassChatRefreshBaseline *WCLiquidGlassChatRefreshBaselineForTable(UITableView *tableView,
+                                                                                   BOOL create) {
+    NSMapTable *map = WCLiquidGlassChatRefreshBaselines();
+    WCLiquidGlassChatRefreshBaseline *baseline = [map objectForKey:tableView];
+    if (!baseline && create) {
+        baseline = [[WCLiquidGlassChatRefreshBaseline alloc] init];
+        [map setObject:baseline forKey:tableView];
+    }
+    return baseline;
+}
+
+static BOOL WCLiquidGlassChatRefreshFrameCloseToBaseline(CGRect frame, CGRect baseline) {
+    return fabs(frame.origin.x - baseline.origin.x) <= 1.0 &&
+        fabs(frame.origin.y - baseline.origin.y) <= 1.0 &&
+        fabs(frame.size.width - baseline.size.width) <= 1.0 &&
+        fabs(frame.size.height - baseline.size.height) <= 1.0;
+}
+
+static BOOL WCLiquidGlassChatRefreshSceneForegroundActive(void) {
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if ([scene isKindOfClass:UIWindowScene.class] &&
+            scene.activationState == UISceneActivationStateForegroundActive) {
+            return YES;
+        }
+    }
+    return NO;
+}
+
+
 static NSMapTable *WCLiquidGlassChatRefreshDedupeMap(void) {
     static NSMapTable *map;
     static dispatch_once_t onceToken;
@@ -260,23 +312,55 @@ static void WCLiquidGlassChatRefreshTableSetFrame(UITableView *self, SEL selecto
     CGRect before = watched ? self.frame : CGRectZero;
     CGRect applied = frame;
     BOOL clamped = NO;
+    BOOL restoredBaseline = NO;
+    BOOL baselineUpdated = NO;
     CGFloat overflow = 0.0;
-    if (watched) {
-        UIWindow *window = self.window;
-        UIView *superview = self.superview;
-        if (window && superview) {
+    UIWindow *window = watched ? self.window : nil;
+    UIView *superview = watched ? self.superview : nil;
+    if (watched && window && superview) {
+        CGSize windowSize = window.bounds.size;
+        WCLiquidGlassChatRefreshBaseline *baseline = WCLiquidGlassChatRefreshBaselineForTable(self, NO);
+        BOOL sameWindow = baseline.hasFrame && CGSizeEqualToSize(baseline.windowSize, windowSize);
+        if (WCLiquidGlassChatRefreshCorruptionWindowActive &&
+            sameWindow &&
+            !WCLiquidGlassChatRefreshFrameCloseToBaseline(frame, baseline.frame)) {
+            applied = baseline.frame;
+            restoredBaseline = YES;
+        } else {
             CGRect proposedInWindow = [superview convertRect:frame toView:nil];
-            overflow = CGRectGetMaxY(proposedInWindow) - window.bounds.size.height;
+            overflow = CGRectGetMaxY(proposedInWindow) - windowSize.height;
             if (overflow > 2.0) {
                 applied.size.height = MAX(0.0, applied.size.height - overflow);
                 clamped = YES;
+            }
+        }
+        if (!restoredBaseline &&
+            !WCLiquidGlassChatRefreshCorruptionWindowActive &&
+            WCLiquidGlassChatRefreshSceneForegroundActive() &&
+            fabs(applied.size.width - windowSize.width) <= 1.0) {
+            WCLiquidGlassChatRefreshBaseline *writable = WCLiquidGlassChatRefreshBaselineForTable(self, YES);
+            if (!writable.hasFrame ||
+                !CGSizeEqualToSize(writable.windowSize, windowSize) ||
+                !WCLiquidGlassChatRefreshFrameCloseToBaseline(applied, writable.frame)) {
+                writable.frame = applied;
+                writable.windowSize = windowSize;
+                writable.hasFrame = YES;
+                baselineUpdated = YES;
             }
         }
     }
     if (WCLiquidGlassOriginalRefreshTableSetFrame) {
         WCLiquidGlassOriginalRefreshTableSetFrame(self, selector, applied);
     }
-    if (!watched || CGRectEqualToRect(before, applied)) {
+    if (!watched) {
+        return;
+    }
+    if (restoredBaseline) {
+        [WCLiquidGlassCrashLogger.sharedLogger recordEvent:[NSString stringWithFormat:
+            @"ChatRefresh table(%p) setFrame restored baseline applied={%.1f,%.1f %.1fx%.1f} proposed={%.1f,%.1f %.1fx%.1f}",
+            self,
+            applied.origin.x, applied.origin.y, applied.size.width, applied.size.height,
+            frame.origin.x, frame.origin.y, frame.size.width, frame.size.height]];
         return;
     }
     if (clamped) {
@@ -286,6 +370,15 @@ static void WCLiquidGlassChatRefreshTableSetFrame(UITableView *self, SEL selecto
             overflow,
             applied.origin.x, applied.origin.y, applied.size.width, applied.size.height,
             frame.origin.x, frame.origin.y, frame.size.width, frame.size.height]];
+        return;
+    }
+    if (baselineUpdated) {
+        [WCLiquidGlassCrashLogger.sharedLogger recordEvent:[NSString stringWithFormat:
+            @"ChatRefresh table(%p) baseline frame={%.1f,%.1f %.1fx%.1f}",
+            self,
+            applied.origin.x, applied.origin.y, applied.size.width, applied.size.height]];
+    }
+    if (CGRectEqualToRect(before, applied)) {
         return;
     }
     WCLiquidGlassChatRefreshLogTable(self,
@@ -385,6 +478,27 @@ static void WCLiquidGlassChatRefreshCollectMessageTables(UIView *view,
     }
 }
 
+static void WCLiquidGlassChatRefreshCaptureChatOffsets(void) {
+    NSMutableArray<UITableView *> *tables = [NSMutableArray array];
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (![scene isKindOfClass:UIWindowScene.class]) {
+            continue;
+        }
+        for (UIWindow *window in ((UIWindowScene *)scene).windows) {
+            WCLiquidGlassChatRefreshCollectMessageTables(window, 0, tables);
+        }
+    }
+    for (UITableView *tableView in tables) {
+        WCLiquidGlassChatRefreshBaseline *baseline = WCLiquidGlassChatRefreshBaselineForTable(tableView, YES);
+        baseline.savedOffset = tableView.contentOffset;
+        baseline.hasSavedOffset = YES;
+        [WCLiquidGlassCrashLogger.sharedLogger recordEvent:[NSString stringWithFormat:
+            @"ChatRefresh captured offset table(%p) %.1f",
+            tableView,
+            tableView.contentOffset.y]];
+    }
+}
+
 static void WCLiquidGlassChatRefreshRepairForegroundChat(void) {
     NSMutableArray<UITableView *> *tables = [NSMutableArray array];
     for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
@@ -405,6 +519,26 @@ static void WCLiquidGlassChatRefreshRepairForegroundChat(void) {
         if (!window || !superview) {
             continue;
         }
+
+        WCLiquidGlassChatRefreshBaseline *baseline = WCLiquidGlassChatRefreshBaselineForTable(tableView, NO);
+        if (baseline.hasSavedOffset) {
+            baseline.hasSavedOffset = NO;
+            CGPoint target = baseline.savedOffset;
+            CGFloat maxOffsetY = tableView.contentSize.height +
+                tableView.adjustedContentInset.bottom - tableView.bounds.size.height;
+            CGFloat minOffsetY = -tableView.adjustedContentInset.top;
+            target.y = MIN(MAX(target.y, minOffsetY), MAX(maxOffsetY, minOffsetY));
+            if (fabs(tableView.contentOffset.y - target.y) > 2.0) {
+                CGFloat beforeOffsetY = tableView.contentOffset.y;
+                [tableView setContentOffset:target animated:NO];
+                [WCLiquidGlassCrashLogger.sharedLogger recordEvent:[NSString stringWithFormat:
+                    @"ChatRefresh repair restored offset table(%p) %.1f -> %.1f",
+                    tableView,
+                    beforeOffsetY,
+                    target.y]];
+            }
+        }
+
         CGRect frameInWindow = [superview convertRect:tableView.frame toView:nil];
         CGFloat windowHeight = window.bounds.size.height;
         CGFloat overflow = CGRectGetMaxY(frameInWindow) - windowHeight;
@@ -497,11 +631,27 @@ static void WCLiquidGlassChatRefreshRegisterLifecycleObservers(void) {
                     (long)activationState]];
             }];
         }
+        [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationWillResignActiveNotification
+                                                        object:nil
+                                                         queue:NSOperationQueue.mainQueue
+                                                    usingBlock:^(__unused NSNotification *notification) {
+            WCLiquidGlassChatRefreshCorruptionWindowActive = YES;
+            WCLiquidGlassChatRefreshCorruptionGeneration += 1;
+            WCLiquidGlassChatRefreshCaptureChatOffsets();
+        }];
         [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification
                                                         object:nil
                                                          queue:NSOperationQueue.mainQueue
                                                     usingBlock:^(__unused NSNotification *notification) {
             WCLiquidGlassChatRefreshRepairForegroundChat();
+            NSUInteger generation = WCLiquidGlassChatRefreshCorruptionGeneration;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)),
+                           dispatch_get_main_queue(),
+                           ^{
+                if (generation == WCLiquidGlassChatRefreshCorruptionGeneration) {
+                    WCLiquidGlassChatRefreshCorruptionWindowActive = NO;
+                }
+            });
         }];
     });
 }
