@@ -233,6 +233,13 @@ static CGPoint WCLiquidGlassChatRefreshKeyboardAdjustedOffset(UITableView *self,
         return offset;
     }
     WCLiquidGlassChatRefreshBaseline *baseline = WCLiquidGlassChatRefreshBaselineForTable(self, NO);
+    if (WCLiquidGlassChatRefreshKeyboardState == 0) {
+        if (baseline && !WCLiquidGlassChatRefreshCorruptionWindowActive) {
+            baseline.savedKeyboardOffset = offset;
+            baseline.hasSavedKeyboardOffset = YES;
+        }
+        return offset;
+    }
     if (WCLiquidGlassChatRefreshKeyboardState == 1) {
         if (baseline && (self.tracking || self.decelerating)) {
             baseline.savedKeyboardOffset = offset;
@@ -533,31 +540,11 @@ static void WCLiquidGlassChatRefreshCollectAllChatTables(NSMutableArray<UITableV
     }
 }
 
-static void WCLiquidGlassChatRefreshCaptureKeyboardOffsets(void) {
-    NSMutableArray<UITableView *> *tables = [NSMutableArray array];
-    WCLiquidGlassChatRefreshCollectAllChatTables(tables);
-    for (UITableView *tableView in tables) {
-        WCLiquidGlassChatRefreshBaseline *baseline = WCLiquidGlassChatRefreshBaselineForTable(tableView, YES);
-        baseline.savedKeyboardOffset = tableView.contentOffset;
-        baseline.hasSavedKeyboardOffset = YES;
-        [WCLiquidGlassCrashLogger.sharedLogger recordEvent:[NSString stringWithFormat:
-            @"ChatRefresh captured keyboard offset table(%p) %.1f",
-            tableView,
-            tableView.contentOffset.y]];
-    }
-}
 
 
 static void WCLiquidGlassChatRefreshCaptureChatOffsets(void) {
     NSMutableArray<UITableView *> *tables = [NSMutableArray array];
-    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
-        if (![scene isKindOfClass:UIWindowScene.class]) {
-            continue;
-        }
-        for (UIWindow *window in ((UIWindowScene *)scene).windows) {
-            WCLiquidGlassChatRefreshCollectMessageTables(window, 0, tables);
-        }
-    }
+    WCLiquidGlassChatRefreshCollectAllChatTables(tables);
     for (UITableView *tableView in tables) {
         WCLiquidGlassChatRefreshBaseline *baseline = WCLiquidGlassChatRefreshBaselineForTable(tableView, YES);
         baseline.savedOffset = tableView.contentOffset;
@@ -571,14 +558,7 @@ static void WCLiquidGlassChatRefreshCaptureChatOffsets(void) {
 
 static void WCLiquidGlassChatRefreshRepairForegroundChat(void) {
     NSMutableArray<UITableView *> *tables = [NSMutableArray array];
-    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
-        if (![scene isKindOfClass:UIWindowScene.class]) {
-            continue;
-        }
-        for (UIWindow *window in ((UIWindowScene *)scene).windows) {
-            WCLiquidGlassChatRefreshCollectMessageTables(window, 0, tables);
-        }
-    }
+    WCLiquidGlassChatRefreshCollectAllChatTables(tables);
 
     for (UITableView *tableView in tables) {
         UIWindow *window = tableView.window;
@@ -722,9 +702,6 @@ static void WCLiquidGlassChatRefreshRegisterLifecycleObservers(void) {
                                                         object:nil
                                                          queue:NSOperationQueue.mainQueue
                                                     usingBlock:^(__unused NSNotification *notification) {
-            if (WCLiquidGlassChatRefreshKeyboardState == 0) {
-                WCLiquidGlassChatRefreshCaptureKeyboardOffsets();
-            }
             WCLiquidGlassChatRefreshKeyboardState = 1;
         }];
         [NSNotificationCenter.defaultCenter addObserverForName:UIKeyboardWillHideNotification
