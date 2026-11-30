@@ -6,9 +6,7 @@
 
 - 真机验证修复生效后，移除全部纯诊断 hook（inset/offset/reloadData/batch updates/scrollToRow/scrollRect/输入栏 frame/聊天控制器生命周期）及生命周期流水日志，微信全局 UITableView 上只保留 `setFrame:` 一个 hook。
 - 保留修复机制：frame 基线记录与污染窗口期替换、溢出钳制兜底、退激活捕获滚动位置、进前台/激活时恢复；修复事件（restored baseline/clamped/restored offset/repair）仍写入日志以便日后排查。
-- hook 安装不再依赖微信类加载时序，简化为一
-
-次性安装。
+- hook 安装不再依赖微信类加载时序，简化为一次性安装。
 
 ## [2.1.25] - 2026-11-30
 
