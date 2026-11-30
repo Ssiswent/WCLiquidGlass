@@ -326,7 +326,7 @@ static void WCLiquidGlassChatRefreshTableSetFrame(UITableView *self, SEL selecto
             !WCLiquidGlassChatRefreshFrameCloseToBaseline(frame, baseline.frame)) {
             applied = baseline.frame;
             restoredBaseline = YES;
-        } else {
+        } else if (!WCLiquidGlassChatRefreshCorruptionWindowActive) {
             CGRect proposedInWindow = [superview convertRect:frame toView:nil];
             overflow = CGRectGetMaxY(proposedInWindow) - windowSize.height;
             if (overflow > 2.0) {
