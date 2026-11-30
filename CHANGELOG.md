@@ -1,5 +1,17 @@
 # 更新日志
 
+## [2.1.19] - 2026-11-30
+
+### 新增聊天页前后台刷新诊断
+
+- 针对“进入聊天页切后台再切回后自动刷新重布局、内容错误滚动、底部气泡被遮挡且无法滚到底”的问题，新增定向诊断（只记录、不改任何微信行为，全部调用原实现）：
+  - App 与 Scene 的前后台生命周期事件（含 activationState/applicationState）。
+  - 聊天控制器 `BaseMsgContentViewController` 的 appear/disappear。
+  - 聊天消息表的 `contentInset`、程序化 `contentOffset`（用户拖拽期间不记录，0.2 秒内的连续变化合并计数）、`reloadData`、`performBatchUpdates`、`scrollToRow`、`scrollRectToVisible`、`setFrame` 变化，每条都附带 frame/inset/adjustedInset/contentSize/行数快照。
+  - 输入栏 `MMInputToolView` 的 frame 变化。
+- 最近事件时间戳精确到毫秒，环形缓冲从 30 条提升到 120 条，保证一次完整前后台切换的事件序列不被挤掉。
+- 复现后在悬浮菜单导出“页面层级诊断”，其中的 Recent Lifecycle Events 即包含上述序列。
+
 ## [2.1.18] - 2026-10-27
 
 ### 移除
