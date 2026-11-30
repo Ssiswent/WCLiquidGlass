@@ -258,15 +258,39 @@ static void WCLiquidGlassChatRefreshScrollRectToVisible(UITableView *self,
 static void WCLiquidGlassChatRefreshTableSetFrame(UITableView *self, SEL selector, CGRect frame) {
     BOOL watched = WCLiquidGlassChatRefreshIsChatContentTable(self);
     CGRect before = watched ? self.frame : CGRectZero;
-    if (WCLiquidGlassOriginalRefreshTableSetFrame) {
-        WCLiquidGlassOriginalRefreshTableSetFrame(self, selector, frame);
+    CGRect applied = frame;
+    BOOL clamped = NO;
+    CGFloat overflow = 0.0;
+    if (watched) {
+        UIWindow *window = self.window;
+        UIView *superview = self.superview;
+        if (window && superview) {
+            CGRect proposedInWindow = [superview convertRect:frame toView:nil];
+            overflow = CGRectGetMaxY(proposedInWindow) - window.bounds.size.height;
+            if (overflow > 2.0) {
+                applied.size.height = MAX(0.0, applied.size.height - overflow);
+                clamped = YES;
+            }
+        }
     }
-    if (!watched || CGRectEqualToRect(before, frame)) {
+    if (WCLiquidGlassOriginalRefreshTableSetFrame) {
+        WCLiquidGlassOriginalRefreshTableSetFrame(self, selector, applied);
+    }
+    if (!watched || CGRectEqualToRect(before, applied)) {
+        return;
+    }
+    if (clamped) {
+        [WCLiquidGlassCrashLogger.sharedLogger recordEvent:[NSString stringWithFormat:
+            @"ChatRefresh table(%p) setFrame clamped overflow=%.1f applied={%.1f,%.1f %.1fx%.1f} proposed={%.1f,%.1f %.1fx%.1f}",
+            self,
+            overflow,
+            applied.origin.x, applied.origin.y, applied.size.width, applied.size.height,
+            frame.origin.x, frame.origin.y, frame.size.width, frame.size.height]];
         return;
     }
     WCLiquidGlassChatRefreshLogTable(self,
         @"setFrame {%.1f,%.1f %.1fx%.1f} <- {%.1f,%.1f %.1fx%.1f}",
-        frame.origin.x, frame.origin.y, frame.size.width, frame.size.height,
+        applied.origin.x, applied.origin.y, applied.size.width, applied.size.height,
         before.origin.x, before.origin.y, before.size.width, before.size.height);
 }
 
