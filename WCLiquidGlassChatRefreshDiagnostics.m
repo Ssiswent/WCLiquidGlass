@@ -520,6 +520,52 @@ static void WCLiquidGlassChatRefreshRepairForegroundChat(void) {
             continue;
         }
 
+        CGRect frameInWindow = [superview convertRect:tableView.frame toView:nil];
+        CGFloat windowHeight = window.bounds.size.height;
+        CGFloat overflow = CGRectGetMaxY(frameInWindow) - windowHeight;
+        if (overflow > 2.0) {
+            [WCLiquidGlassCrashLogger.sharedLogger recordEvent:[NSString stringWithFormat:
+                @"ChatRefresh repair start table(%p) overflow=%.1f maxY=%.1f windowH=%.1f frame={%.1f,%.1f %.1fx%.1f}",
+                tableView,
+                overflow,
+                CGRectGetMaxY(frameInWindow),
+                windowHeight,
+                tableView.frame.origin.x, tableView.frame.origin.y,
+                tableView.frame.size.width, tableView.frame.size.height]];
+
+            id controller = WCLiquidGlassChatRefreshControllerForTable(tableView);
+            UIView *rootView = [controller respondsToSelector:@selector(view)]
+                ? ((id (*)(id, SEL))objc_msgSend)(controller, @selector(view))
+                : nil;
+            if (rootView) {
+                [tableView setNeedsLayout];
+                [superview setNeedsLayout];
+                [rootView setNeedsLayout];
+                [rootView layoutIfNeeded];
+            }
+
+            frameInWindow = [superview convertRect:tableView.frame toView:nil];
+            overflow = CGRectGetMaxY(frameInWindow) - windowHeight;
+            if (overflow <= 2.0) {
+                [WCLiquidGlassCrashLogger.sharedLogger recordEvent:[NSString stringWithFormat:
+                    @"ChatRefresh repair relayout fixed table(%p) frame={%.1f,%.1f %.1fx%.1f}",
+                    tableView,
+                    tableView.frame.origin.x, tableView.frame.origin.y,
+                    tableView.frame.size.width, tableView.frame.size.height]];
+            } else {
+                CGRect correctedFrame = tableView.frame;
+                correctedFrame.size.height = MAX(0.0, correctedFrame.size.height - overflow);
+                tableView.frame = correctedFrame;
+                [WCLiquidGlassCrashLogger.sharedLogger recordEvent:[NSString stringWithFormat:
+                    @"ChatRefresh repair clamped table(%p) overflow=%.1f height=%.1f frame={%.1f,%.1f %.1fx%.1f}",
+                    tableView,
+                    overflow,
+                    correctedFrame.size.height,
+                    correctedFrame.origin.x, correctedFrame.origin.y,
+                    correctedFrame.size.width, correctedFrame.size.height]];
+            }
+        }
+
         WCLiquidGlassChatRefreshBaseline *baseline = WCLiquidGlassChatRefreshBaselineForTable(tableView, NO);
         if (baseline.hasSavedOffset) {
             baseline.hasSavedOffset = NO;
@@ -538,55 +584,6 @@ static void WCLiquidGlassChatRefreshRepairForegroundChat(void) {
                     target.y]];
             }
         }
-
-        CGRect frameInWindow = [superview convertRect:tableView.frame toView:nil];
-        CGFloat windowHeight = window.bounds.size.height;
-        CGFloat overflow = CGRectGetMaxY(frameInWindow) - windowHeight;
-        if (overflow <= 2.0) {
-            continue;
-        }
-
-        [WCLiquidGlassCrashLogger.sharedLogger recordEvent:[NSString stringWithFormat:
-            @"ChatRefresh repair start table(%p) overflow=%.1f maxY=%.1f windowH=%.1f frame={%.1f,%.1f %.1fx%.1f}",
-            tableView,
-            overflow,
-            CGRectGetMaxY(frameInWindow),
-            windowHeight,
-            tableView.frame.origin.x, tableView.frame.origin.y,
-            tableView.frame.size.width, tableView.frame.size.height]];
-
-        id controller = WCLiquidGlassChatRefreshControllerForTable(tableView);
-        UIView *rootView = [controller respondsToSelector:@selector(view)]
-            ? ((id (*)(id, SEL))objc_msgSend)(controller, @selector(view))
-            : nil;
-        if (rootView) {
-            [tableView setNeedsLayout];
-            [superview setNeedsLayout];
-            [rootView setNeedsLayout];
-            [rootView layoutIfNeeded];
-        }
-
-        frameInWindow = [superview convertRect:tableView.frame toView:nil];
-        overflow = CGRectGetMaxY(frameInWindow) - windowHeight;
-        if (overflow <= 2.0) {
-            [WCLiquidGlassCrashLogger.sharedLogger recordEvent:[NSString stringWithFormat:
-                @"ChatRefresh repair relayout fixed table(%p) frame={%.1f,%.1f %.1fx%.1f}",
-                tableView,
-                tableView.frame.origin.x, tableView.frame.origin.y,
-                tableView.frame.size.width, tableView.frame.size.height]];
-            continue;
-        }
-
-        CGRect correctedFrame = tableView.frame;
-        correctedFrame.size.height = MAX(0.0, correctedFrame.size.height - overflow);
-        tableView.frame = correctedFrame;
-        [WCLiquidGlassCrashLogger.sharedLogger recordEvent:[NSString stringWithFormat:
-            @"ChatRefresh repair clamped table(%p) overflow=%.1f height=%.1f frame={%.1f,%.1f %.1fx%.1f}",
-            tableView,
-            overflow,
-            correctedFrame.size.height,
-            correctedFrame.origin.x, correctedFrame.origin.y,
-            correctedFrame.size.width, correctedFrame.size.height]];
     }
 }
 
