@@ -330,6 +330,108 @@ static void WCLiquidGlassChatRefreshViewDidDisappear(id self, SEL selector, BOOL
         @"ChatRefresh chatVC didDisappear %@", WCLiquidGlassChatRefreshControllerTag(self)]];
 }
 
+static id WCLiquidGlassChatRefreshControllerForTable(UITableView *tableView) {
+    Class chatControllerClass = NSClassFromString(@"BaseMsgContentViewController");
+    if (chatControllerClass == Nil) {
+        return nil;
+    }
+    for (UIResponder *responder = tableView.nextResponder;
+         responder;
+         responder = responder.nextResponder) {
+        if ([responder isKindOfClass:chatControllerClass]) {
+            return responder;
+        }
+    }
+    return nil;
+}
+
+static void WCLiquidGlassChatRefreshCollectMessageTables(UIView *view,
+                                                         NSUInteger depth,
+                                                         NSMutableArray<UITableView *> *results) {
+    if (!view || depth > 32) {
+        return;
+    }
+    if ([view isKindOfClass:UITableView.class] &&
+        WCLiquidGlassChatRefreshIsChatContentTable((UITableView *)view)) {
+        [results addObject:(UITableView *)view];
+        return;
+    }
+    for (UIView *subview in view.subviews) {
+        WCLiquidGlassChatRefreshCollectMessageTables(subview, depth + 1, results);
+    }
+}
+
+static void WCLiquidGlassChatRefreshRepairForegroundChat(void) {
+    NSMutableArray<UITableView *> *tables = [NSMutableArray array];
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (![scene isKindOfClass:UIWindowScene.class]) {
+            continue;
+        }
+        if (scene.activationState != UISceneActivationStateForegroundActive) {
+            continue;
+        }
+        for (UIWindow *window in ((UIWindowScene *)scene).windows) {
+            WCLiquidGlassChatRefreshCollectMessageTables(window, 0, tables);
+        }
+    }
+
+    for (UITableView *tableView in tables) {
+        UIWindow *window = tableView.window;
+        UIView *superview = tableView.superview;
+        if (!window || !superview) {
+            continue;
+        }
+        CGRect frameInWindow = [superview convertRect:tableView.frame toView:nil];
+        CGFloat windowHeight = window.bounds.size.height;
+        CGFloat overflow = CGRectGetMaxY(frameInWindow) - windowHeight;
+        if (overflow <= 2.0) {
+            continue;
+        }
+
+        [WCLiquidGlassCrashLogger.sharedLogger recordEvent:[NSString stringWithFormat:
+            @"ChatRefresh repair start table(%p) overflow=%.1f maxY=%.1f windowH=%.1f frame={%.1f,%.1f %.1fx%.1f}",
+            tableView,
+            overflow,
+            CGRectGetMaxY(frameInWindow),
+            windowHeight,
+            tableView.frame.origin.x, tableView.frame.origin.y,
+            tableView.frame.size.width, tableView.frame.size.height]];
+
+        id controller = WCLiquidGlassChatRefreshControllerForTable(tableView);
+        UIView *rootView = [controller respondsToSelector:@selector(view)]
+            ? ((id (*)(id, SEL))objc_msgSend)(controller, @selector(view))
+            : nil;
+        if (rootView) {
+            [tableView setNeedsLayout];
+            [superview setNeedsLayout];
+            [rootView setNeedsLayout];
+            [rootView layoutIfNeeded];
+        }
+
+        frameInWindow = [superview convertRect:tableView.frame toView:nil];
+        overflow = CGRectGetMaxY(frameInWindow) - windowHeight;
+        if (overflow <= 2.0) {
+            [WCLiquidGlassCrashLogger.sharedLogger recordEvent:[NSString stringWithFormat:
+                @"ChatRefresh repair relayout fixed table(%p) frame={%.1f,%.1f %.1fx%.1f}",
+                tableView,
+                tableView.frame.origin.x, tableView.frame.origin.y,
+                tableView.frame.size.width, tableView.frame.size.height]];
+            continue;
+        }
+
+        CGRect correctedFrame = tableView.frame;
+        correctedFrame.size.height = MAX(0.0, correctedFrame.size.height - overflow);
+        tableView.frame = correctedFrame;
+        [WCLiquidGlassCrashLogger.sharedLogger recordEvent:[NSString stringWithFormat:
+            @"ChatRefresh repair clamped table(%p) overflow=%.1f height=%.1f frame={%.1f,%.1f %.1fx%.1f}",
+            tableView,
+            overflow,
+            correctedFrame.size.height,
+            correctedFrame.origin.x, correctedFrame.origin.y,
+            correctedFrame.size.width, correctedFrame.size.height]];
+    }
+}
+
 static void WCLiquidGlassChatRefreshRegisterLifecycleObservers(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
@@ -371,6 +473,12 @@ static void WCLiquidGlassChatRefreshRegisterLifecycleObservers(void) {
                     (long)activationState]];
             }];
         }
+        [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification
+                                                        object:nil
+                                                         queue:NSOperationQueue.mainQueue
+                                                    usingBlock:^(__unused NSNotification *notification) {
+            WCLiquidGlassChatRefreshRepairForegroundChat();
+        }];
     });
 }
 
