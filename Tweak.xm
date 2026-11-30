@@ -497,7 +497,6 @@ static void WCLiquidGlassTryRegisterPlugin(void) {
                                                          queue:NSOperationQueue.mainQueue
                                                         usingBlock:^(__unused NSNotification *notification) {
             WCLiquidGlassKeyboardVisible = YES;
-            [WCLiquidGlassCrashLogger.sharedLogger recordEvent:@"Keyboard will show"];
         }];
 
         [NSNotificationCenter.defaultCenter addObserverForName:UIKeyboardDidShowNotification
@@ -505,18 +504,6 @@ static void WCLiquidGlassTryRegisterPlugin(void) {
                                                          queue:NSOperationQueue.mainQueue
                                                     usingBlock:^(__unused NSNotification *notification) {
             WCLiquidGlassKeyboardVisible = YES;
-            [WCLiquidGlassCrashLogger.sharedLogger recordEvent:@"Keyboard did show"];
-        }];
-
-        [NSNotificationCenter.defaultCenter addObserverForName:UIKeyboardWillChangeFrameNotification
-                                                        object:nil
-                                                        queue:NSOperationQueue.mainQueue
-                                                    usingBlock:^(NSNotification *notification) {
-            CGRect frame = [notification.userInfo[UIKeyboardFrameEndUserInfoKey] CGRectValue];
-            [WCLiquidGlassCrashLogger.sharedLogger recordEvent:[NSString stringWithFormat:
-                                                                @"Keyboard will change frame end={x=%.1f y=%.1f w=%.1f h=%.1f}",
-                                                                frame.origin.x, frame.origin.y,
-                                                                frame.size.width, frame.size.height]];
         }];
 
         [NSNotificationCenter.defaultCenter addObserverForName:UIKeyboardDidHideNotification
@@ -524,7 +511,6 @@ static void WCLiquidGlassTryRegisterPlugin(void) {
                                                          queue:NSOperationQueue.mainQueue
                                                     usingBlock:^(__unused NSNotification *notification) {
             WCLiquidGlassKeyboardVisible = NO;
-            [WCLiquidGlassCrashLogger.sharedLogger recordEvent:@"Keyboard did hide"];
         }];
 
     }
