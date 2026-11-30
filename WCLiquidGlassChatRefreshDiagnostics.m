@@ -186,15 +186,18 @@ static void WCLiquidGlassChatRefreshSetContentInset(UITableView *self, SEL selec
     if (watched) {
         UIWindow *window = self.window;
         WCLiquidGlassChatRefreshBaseline *baseline = WCLiquidGlassChatRefreshBaselineForTable(self, NO);
-        if (WCLiquidGlassChatRefreshCorruptionWindowActive &&
-            baseline.hasTopInset &&
-            baseline.hasFrame &&
+        BOOL frameConsistent = baseline.hasFrame &&
             window &&
             CGSizeEqualToSize(baseline.windowSize, window.bounds.size) &&
+            fabs(self.frame.origin.y - baseline.frame.origin.y) <= 1.0 &&
+            fabs(self.frame.size.height - baseline.frame.size.height) <= 1.0;
+        if (frameConsistent &&
+            baseline.hasTopInset &&
             fabs(inset.top - baseline.topInset) > 1.0) {
             applied.top = baseline.topInset;
             restored = YES;
-        } else if (!WCLiquidGlassChatRefreshCorruptionWindowActive &&
+        } else if (frameConsistent &&
+                   !WCLiquidGlassChatRefreshCorruptionWindowActive &&
                    WCLiquidGlassChatRefreshSceneForegroundActive()) {
             WCLiquidGlassChatRefreshBaseline *writable = WCLiquidGlassChatRefreshBaselineForTable(self, YES);
             writable.topInset = inset.top;
