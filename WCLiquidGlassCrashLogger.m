@@ -241,13 +241,26 @@ static NSMutableArray<NSString *> *WCLiquidGlassRecentEvents(void) {
     return events;
 }
 
+static NSString *WCLiquidGlassEventTimestamp(void) {
+    static NSDateFormatter *formatter;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        formatter = [[NSDateFormatter alloc] init];
+        formatter.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+        formatter.dateFormat = @"HH:mm:ss.SSS";
+    });
+    @synchronized (formatter) {
+        return [formatter stringFromDate:NSDate.date];
+    }
+}
+
 static void WCLiquidGlassRecordEvent(NSString *event) {
     NSMutableArray<NSString *> *events = WCLiquidGlassRecentEvents();
     NSString *eventsText = nil;
     @synchronized (events) {
-        [events addObject:[NSString stringWithFormat:@"%@  %@", NSDate.date, event]];
-        if (events.count > 30) {
-            [events removeObjectsInRange:NSMakeRange(0, events.count - 30)];
+        [events addObject:[NSString stringWithFormat:@"%@  %@", WCLiquidGlassEventTimestamp(), event]];
+        if (events.count > 120) {
+            [events removeObjectsInRange:NSMakeRange(0, events.count - 120)];
         }
         eventsText = [events componentsJoinedByString:@"\n"];
     }

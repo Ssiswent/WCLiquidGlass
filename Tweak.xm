@@ -5,6 +5,7 @@
 #import <objc/runtime.h>
 
 #import "WCLiquidGlass.h"
+#import "WCLiquidGlassChatRefreshDiagnostics.h"
 #import "WCLiquidGlassChatTime.h"
 #import "WCLiquidGlassContactsIndex.h"
 #import "WCLiquidGlassCrashLogger.h"
@@ -460,6 +461,7 @@ static void WCLiquidGlassTryRegisterPlugin(void) {
             WCLiquidGlassInstallWCGlassReturnHooksIfNeeded();
             WCLiquidGlassInstallWCGlassLongPressHooks();
             WCLiquidGlassInstallWCGlassSearchTabBarHooks();
+            WCLiquidGlassInstallChatRefreshDiagnosticsHooks();
             WCLiquidGlassInstallChatTimeGlassHooks();
             WCLiquidGlassInstallHomeCornersHooks();
             WCLiquidGlassInstallContactsIndexHooks();
