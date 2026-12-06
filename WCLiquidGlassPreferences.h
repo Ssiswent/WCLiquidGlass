@@ -127,6 +127,10 @@ typedef NS_ENUM(NSInteger, WCLiquidGlassFloatingMenuStrategy) {
 + (void)setAnchorOnLeft:(BOOL)anchorOnLeft yFraction:(CGFloat)yFraction;
 + (BOOL)wcGlassIOS27CompatibilityEnabled;
 + (void)setWCGlassIOS27CompatibilityEnabled:(BOOL)enabled;
++ (BOOL)chatForegroundRepairEnabled;
++ (void)setChatForegroundRepairEnabled:(BOOL)enabled;
++ (BOOL)chatKeyboardRepairEnabled;
++ (void)setChatKeyboardRepairEnabled:(BOOL)enabled;
 + (BOOL)materialFileProtectionEnabled;
 + (void)setMaterialFileProtectionEnabled:(BOOL)enabled;
 + (NSArray<NSDictionary<NSString *, id> *> *)allButtonItems;

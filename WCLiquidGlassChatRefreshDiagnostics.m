@@ -1,6 +1,8 @@
 #import "WCLiquidGlassChatRefreshDiagnostics.h"
 
 #import "WCLiquidGlassCrashLogger.h"
+#import "WCLiquidGlassPreferences.h"
+#import "WCLiquidGlassChatRepairPolicy.h"
 
 #import <CydiaSubstrate.h>
 #import <UIKit/UIKit.h>
@@ -11,6 +13,9 @@
 // background -> foreground cycle. Hooks normally call the original implementation,
 // but proven corrupt geometry, inset, and keyboard-dismissal writes are repaired.
 
+// Preferences are intentionally latched for this process. Restarting WeChat
+// changes hook installation atomically and avoids stale keyboard/geometry state.
+static WCLiquidGlassChatRepairPolicy WCLiquidGlassChatRepair;
 static BOOL WCLiquidGlassChatRefreshHooksInstalled = NO;
 static BOOL WCLiquidGlassChatRefreshHookRetryScheduled = NO;
 static NSUInteger WCLiquidGlassChatRefreshHookInstallAttempts = 0;
@@ -209,12 +214,13 @@ static void WCLiquidGlassChatRefreshTableSetFrame(UITableView *self, SEL selecto
         CGSize windowSize = window.bounds.size;
         WCLiquidGlassChatRefreshBaseline *baseline = WCLiquidGlassChatRefreshBaselineForTable(self, NO);
         BOOL sameWindow = baseline.hasFrame && CGSizeEqualToSize(baseline.windowSize, windowSize);
-        if (WCLiquidGlassChatRefreshCorruptionWindowActive &&
+        if (WCLiquidGlassChatRepair.foreground &&
+            WCLiquidGlassChatRefreshCorruptionWindowActive &&
             sameWindow &&
             !WCLiquidGlassChatRefreshFrameCloseToBaseline(frame, baseline.frame)) {
             applied = baseline.frame;
             restoredBaseline = YES;
-        } else if (!WCLiquidGlassChatRefreshCorruptionWindowActive) {
+        } else if (WCLiquidGlassChatRepair.foreground && !WCLiquidGlassChatRefreshCorruptionWindowActive) {
             CGRect proposedInWindow = [superview convertRect:frame toView:nil];
             overflow = CGRectGetMaxY(proposedInWindow) - windowSize.height;
             if (overflow > 2.0) {
@@ -404,58 +410,66 @@ static void WCLiquidGlassChatRefreshScheduleKeyboardHiddenReset(NSTimeInterval d
 static void WCLiquidGlassChatRefreshRegisterLifecycleObservers(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        [NSNotificationCenter.defaultCenter addObserverForName:UIKeyboardWillChangeFrameNotification
-                                                        object:nil
-                                                         queue:NSOperationQueue.mainQueue
-                                                    usingBlock:^(NSNotification *notification) {
-            NSValue *frameValue = notification.userInfo[UIKeyboardFrameEndUserInfoKey];
-            CGRect endFrame = [frameValue isKindOfClass:NSValue.class] ? frameValue.CGRectValue : CGRectZero;
-            NSNumber *duration = notification.userInfo[UIKeyboardAnimationDurationUserInfoKey];
-            BOOL keyboardVisible = WCLiquidGlassChatRefreshKeyboardEndFrameVisible(endFrame);
-            WCLiquidGlassChatRefreshSetKeyboardState(keyboardVisible ? 1 : 2);
-            if (!keyboardVisible) {
+        if (WCLiquidGlassChatRepair.keyboard) {
+            [NSNotificationCenter.defaultCenter addObserverForName:UIKeyboardWillChangeFrameNotification
+                                                            object:nil
+                                                             queue:NSOperationQueue.mainQueue
+                                                        usingBlock:^(NSNotification *notification) {
+                NSValue *frameValue = notification.userInfo[UIKeyboardFrameEndUserInfoKey];
+                CGRect endFrame = [frameValue isKindOfClass:NSValue.class] ? frameValue.CGRectValue : CGRectZero;
+                NSNumber *duration = notification.userInfo[UIKeyboardAnimationDurationUserInfoKey];
+                BOOL keyboardVisible = WCLiquidGlassChatRefreshKeyboardEndFrameVisible(endFrame);
+                WCLiquidGlassChatRefreshSetKeyboardState(keyboardVisible ? 1 : 2);
+                if (!keyboardVisible) {
+                    WCLiquidGlassChatRefreshScheduleKeyboardHiddenReset(
+                        duration.doubleValue + WCLiquidGlassChatRefreshKeyboardDismissalSettleDelay);
+                }
+            }];
+            [NSNotificationCenter.defaultCenter addObserverForName:UIKeyboardWillShowNotification
+                                                            object:nil
+                                                             queue:NSOperationQueue.mainQueue
+                                                        usingBlock:^(__unused NSNotification *notification) {
+                WCLiquidGlassChatRefreshSetKeyboardState(1);
+            }];
+            [NSNotificationCenter.defaultCenter addObserverForName:UIKeyboardWillHideNotification
+                                                            object:nil
+                                                             queue:NSOperationQueue.mainQueue
+                                                        usingBlock:^(__unused NSNotification *notification) {
+                WCLiquidGlassChatRefreshSetKeyboardState(2);
+            }];
+            [NSNotificationCenter.defaultCenter addObserverForName:UIKeyboardDidHideNotification
+                                                            object:nil
+                                                             queue:NSOperationQueue.mainQueue
+                                                        usingBlock:^(__unused NSNotification *notification) {
                 WCLiquidGlassChatRefreshScheduleKeyboardHiddenReset(
-                    duration.doubleValue + WCLiquidGlassChatRefreshKeyboardDismissalSettleDelay);
-            }
-        }];
-        [NSNotificationCenter.defaultCenter addObserverForName:UIKeyboardWillShowNotification
-                                                        object:nil
-                                                         queue:NSOperationQueue.mainQueue
-                                                    usingBlock:^(__unused NSNotification *notification) {
-            WCLiquidGlassChatRefreshSetKeyboardState(1);
-        }];
-        [NSNotificationCenter.defaultCenter addObserverForName:UIKeyboardWillHideNotification
-                                                        object:nil
-                                                         queue:NSOperationQueue.mainQueue
-                                                    usingBlock:^(__unused NSNotification *notification) {
-            WCLiquidGlassChatRefreshSetKeyboardState(2);
-        }];
-        [NSNotificationCenter.defaultCenter addObserverForName:UIKeyboardDidHideNotification
-                                                        object:nil
-                                                         queue:NSOperationQueue.mainQueue
-                                                    usingBlock:^(__unused NSNotification *notification) {
-            WCLiquidGlassChatRefreshScheduleKeyboardHiddenReset(
-                WCLiquidGlassChatRefreshKeyboardDismissalSettleDelay);
-        }];
+                    WCLiquidGlassChatRefreshKeyboardDismissalSettleDelay);
+            }];
+        }
         [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationWillResignActiveNotification
                                                         object:nil
                                                          queue:NSOperationQueue.mainQueue
                                                     usingBlock:^(__unused NSNotification *notification) {
             WCLiquidGlassChatRefreshCorruptionWindowActive = YES;
             WCLiquidGlassChatRefreshCorruptionGeneration += 1;
-            WCLiquidGlassChatRefreshCaptureChatOffsets();
+            if (WCLiquidGlassChatRepair.foreground) {
+                WCLiquidGlassChatRefreshCaptureChatOffsets();
+            }
         }];
         [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationWillEnterForegroundNotification
                                                         object:nil
                                                          queue:NSOperationQueue.mainQueue
                                                     usingBlock:^(__unused NSNotification *notification) {
-            WCLiquidGlassChatRefreshRepairForegroundChat();
+            if (WCLiquidGlassChatRepair.foreground) {
+                WCLiquidGlassChatRefreshRepairForegroundChat();
+            }
         }];
         [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification
                                                         object:nil
                                                          queue:NSOperationQueue.mainQueue
                                                     usingBlock:^(__unused NSNotification *notification) {
-            WCLiquidGlassChatRefreshRepairForegroundChat();
+            if (WCLiquidGlassChatRepair.foreground) {
+                WCLiquidGlassChatRefreshRepairForegroundChat();
+            }
             NSUInteger generation = WCLiquidGlassChatRefreshCorruptionGeneration;
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)),
                            dispatch_get_main_queue(),
@@ -469,6 +483,15 @@ static void WCLiquidGlassChatRefreshRegisterLifecycleObservers(void) {
 }
 
 void WCLiquidGlassInstallChatRefreshDiagnosticsHooks(void) {
+    static dispatch_once_t policyToken;
+    dispatch_once(&policyToken, ^{
+        WCLiquidGlassChatRepair = WCLiquidGlassChatRepairPolicyMake(
+            WCLiquidGlassPreferences.chatForegroundRepairEnabled,
+            WCLiquidGlassPreferences.chatKeyboardRepairEnabled);
+    });
+    if (!WCLiquidGlassChatRepair.observeGeometry) {
+        return;
+    }
     WCLiquidGlassChatRefreshRegisterLifecycleObservers();
     if (WCLiquidGlassChatRefreshHooksInstalled) {
         return;
@@ -483,11 +506,12 @@ void WCLiquidGlassInstallChatRefreshDiagnosticsHooks(void) {
         ? class_getInstanceMethod(chatControllerClass, @selector(viewWillDisappear:))
         : NULL;
     if (chatControllerClass == Nil ||
-        setContentInsetMethod == NULL ||
-        setContentOffsetMethod == NULL ||
-        setContentOffsetAnimatedMethod == NULL ||
         tableSetFrameMethod == NULL ||
-        viewWillDisappearMethod == NULL) {
+        (WCLiquidGlassChatRepair.keyboard &&
+         (setContentInsetMethod == NULL ||
+          setContentOffsetMethod == NULL ||
+          setContentOffsetAnimatedMethod == NULL ||
+          viewWillDisappearMethod == NULL))) {
         if (!WCLiquidGlassChatRefreshHookRetryScheduled &&
             WCLiquidGlassChatRefreshHookInstallAttempts < 10) {
             WCLiquidGlassChatRefreshHookRetryScheduled = YES;
@@ -501,33 +525,38 @@ void WCLiquidGlassInstallChatRefreshDiagnosticsHooks(void) {
         return;
     }
 
-    MSHookMessageEx(UITableView.class,
-                    @selector(setContentInset:),
-                    (IMP)&WCLiquidGlassChatRefreshSetContentInset,
-                    (IMP *)&WCLiquidGlassOriginalRefreshSetContentInset);
-    MSHookMessageEx(UITableView.class,
-                    @selector(setContentOffset:),
-                    (IMP)&WCLiquidGlassChatRefreshSetContentOffset,
-                    (IMP *)&WCLiquidGlassOriginalRefreshSetContentOffset);
-    MSHookMessageEx(UITableView.class,
-                    @selector(setContentOffset:animated:),
-                    (IMP)&WCLiquidGlassChatRefreshSetContentOffsetAnimated,
-                    (IMP *)&WCLiquidGlassOriginalRefreshSetContentOffsetAnimated);
+    if (WCLiquidGlassChatRepair.keyboard) {
+        MSHookMessageEx(UITableView.class,
+                        @selector(setContentInset:),
+                        (IMP)&WCLiquidGlassChatRefreshSetContentInset,
+                        (IMP *)&WCLiquidGlassOriginalRefreshSetContentInset);
+        MSHookMessageEx(UITableView.class,
+                        @selector(setContentOffset:),
+                        (IMP)&WCLiquidGlassChatRefreshSetContentOffset,
+                        (IMP *)&WCLiquidGlassOriginalRefreshSetContentOffset);
+        MSHookMessageEx(UITableView.class,
+                        @selector(setContentOffset:animated:),
+                        (IMP)&WCLiquidGlassChatRefreshSetContentOffsetAnimated,
+                        (IMP *)&WCLiquidGlassOriginalRefreshSetContentOffsetAnimated);
+    }
     MSHookMessageEx(UITableView.class,
                     @selector(setFrame:),
                     (IMP)&WCLiquidGlassChatRefreshTableSetFrame,
                     (IMP *)&WCLiquidGlassOriginalRefreshTableSetFrame);
-    MSHookMessageEx(chatControllerClass,
-                    @selector(viewWillDisappear:),
-                    (IMP)&WCLiquidGlassChatRefreshViewWillDisappear,
-                    (IMP *)&WCLiquidGlassOriginalRefreshViewWillDisappear);
+    if (WCLiquidGlassChatRepair.keyboard) {
+        MSHookMessageEx(chatControllerClass,
+                        @selector(viewWillDisappear:),
+                        (IMP)&WCLiquidGlassChatRefreshViewWillDisappear,
+                        (IMP *)&WCLiquidGlassOriginalRefreshViewWillDisappear);
+    }
 
     WCLiquidGlassChatRefreshHooksInstalled =
-        WCLiquidGlassOriginalRefreshSetContentInset != NULL &&
-        WCLiquidGlassOriginalRefreshSetContentOffset != NULL &&
-        WCLiquidGlassOriginalRefreshSetContentOffsetAnimated != NULL &&
         WCLiquidGlassOriginalRefreshTableSetFrame != NULL &&
-        WCLiquidGlassOriginalRefreshViewWillDisappear != NULL;
+        (!WCLiquidGlassChatRepair.keyboard ||
+         (WCLiquidGlassOriginalRefreshSetContentInset != NULL &&
+          WCLiquidGlassOriginalRefreshSetContentOffset != NULL &&
+          WCLiquidGlassOriginalRefreshSetContentOffsetAnimated != NULL &&
+          WCLiquidGlassOriginalRefreshViewWillDisappear != NULL));
     [WCLiquidGlassCrashLogger.sharedLogger recordEvent:
         WCLiquidGlassChatRefreshHooksInstalled
             ? @"ChatRefresh repair hooks installed"

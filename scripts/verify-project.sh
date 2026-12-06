@@ -23,6 +23,14 @@ architecture=$(control_value Architecture)
 [ "$architecture" = "iphoneos-arm64" ] || fail "unexpected architecture: $architecture"
 scripts/release-version.sh --tag "$version" >/dev/null
 
+# Build and run the host-side policy matrix without touching package outputs.
+(
+    policy_test=$(mktemp -t wclg-chat-policy)
+    trap 'rm -f "$policy_test"' EXIT HUP INT TERM
+    "${CC:-cc}" -std=c11 -Wall -Wextra -Werror tests/chat-repair-policy.c -o "$policy_test"
+    "$policy_test"
+) || fail "chat repair policy matrix failed"
+
 for source_file in ./*.m ./*.xm ./*.c; do
     [ -f "$source_file" ] || continue
     source_name=${source_file#./}

@@ -60,6 +60,8 @@ static NSString *const WCLiquidGlassHomeLiquidBackgroundEnabledKey = @"WCLiquidG
 static NSString *const WCLiquidGlassAnchorOnLeftKey = @"WCLiquidGlass.Anchor.OnLeft";
 static NSString *const WCLiquidGlassAnchorYKey = @"WCLiquidGlass.Anchor.YFraction";
 static NSString *const WCLiquidGlassWCGlassIOS27CompatibilityEnabledKey = @"WCLiquidGlass.Compatibility.WCGlassIOS27ReturnCrashFixEnabled";
+static NSString *const WCLiquidGlassChatForegroundRepairEnabledKey = @"WCLiquidGlass.Compatibility.ChatForegroundRepairEnabled";
+static NSString *const WCLiquidGlassChatKeyboardRepairEnabledKey = @"WCLiquidGlass.Compatibility.ChatKeyboardRepairEnabled";
 static NSString *const WCLiquidGlassMaterialFileProtectionEnabledKey = @"WCLiquidGlass.MaterialFileProtectionEnabled";
 static NSString *const WCLiquidGlassButtonItemsKey = @"WCLiquidGlass.ButtonItems";
 static NSString *const WCLiquidGlassLegacySearchRecordsMigrationKey = @"WCLiquidGlass.Migration.SearchRecordsAdded";
@@ -116,6 +118,8 @@ static NSArray<NSString *> *WCLiquidGlassConfigurationKeys(void) {
             WCLiquidGlassAnchorOnLeftKey,
             WCLiquidGlassAnchorYKey,
             WCLiquidGlassWCGlassIOS27CompatibilityEnabledKey,
+            WCLiquidGlassChatForegroundRepairEnabledKey,
+            WCLiquidGlassChatKeyboardRepairEnabledKey,
             WCLiquidGlassMaterialFileProtectionEnabledKey,
             WCLiquidGlassButtonItemsKey
         ];
@@ -417,6 +421,8 @@ NSArray<NSString *> *WCLiquidGlassActionAssetNames(NSString *actionIdentifier) {
         WCLiquidGlassAnchorOnLeftKey: @NO,
         WCLiquidGlassAnchorYKey: @0.62,
         WCLiquidGlassWCGlassIOS27CompatibilityEnabledKey: @YES,
+        WCLiquidGlassChatForegroundRepairEnabledKey: @YES,
+        WCLiquidGlassChatKeyboardRepairEnabledKey: @YES,
         WCLiquidGlassMaterialFileProtectionEnabledKey: @YES,
         WCLiquidGlassButtonItemsKey: WCLiquidGlassDefaultButtonItems()
     }];
@@ -735,6 +741,24 @@ NSArray<NSString *> *WCLiquidGlassActionAssetNames(NSString *actionIdentifier) {
     [NSUserDefaults.standardUserDefaults setBool:enabled forKey:WCLiquidGlassWCGlassIOS27CompatibilityEnabledKey];
     [NSNotificationCenter.defaultCenter postNotificationName:WCLiquidGlassWCGlassCompatibilityDidChangeNotification
                                                       object:nil];
+}
+
++ (BOOL)chatForegroundRepairEnabled {
+    return [NSUserDefaults.standardUserDefaults boolForKey:WCLiquidGlassChatForegroundRepairEnabledKey];
+}
+
++ (void)setChatForegroundRepairEnabled:(BOOL)enabled {
+    [NSUserDefaults.standardUserDefaults setBool:enabled forKey:WCLiquidGlassChatForegroundRepairEnabledKey];
+    WCLiquidGlassNotifyPreferencesChanged();
+}
+
++ (BOOL)chatKeyboardRepairEnabled {
+    return [NSUserDefaults.standardUserDefaults boolForKey:WCLiquidGlassChatKeyboardRepairEnabledKey];
+}
+
++ (void)setChatKeyboardRepairEnabled:(BOOL)enabled {
+    [NSUserDefaults.standardUserDefaults setBool:enabled forKey:WCLiquidGlassChatKeyboardRepairEnabledKey];
+    WCLiquidGlassNotifyPreferencesChanged();
 }
 
 + (BOOL)materialFileProtectionEnabled {

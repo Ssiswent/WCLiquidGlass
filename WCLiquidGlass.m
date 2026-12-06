@@ -1895,7 +1895,7 @@ forRowAtIndexPath:(NSIndexPath *)indexPath {
         return self.wc_contentRowKeys.count;
     }
     if (section == 2) {
-        return 2;
+        return 4;
     }
     return section == 3 ? 1 : 3;
 }
@@ -1917,7 +1917,7 @@ forRowAtIndexPath:(NSIndexPath *)indexPath {
         return WCLiquidGlassFooterLabel(@"按钮与动作、液态适配进入结构化设置页；左滑引用/复读保留独立二级页，左滑菜单大小只影响左滑菜单。");
     }
     if (section == 2) {
-        return WCLiquidGlassFooterLabel(@"WCGlass iOS 27 兼容修复用于处理带键盘返回时的闪退；素材文件保护会阻止微信磁盘扫描删除未知素材，并保持 ThemePro 的删除与移动拦截规则。开关切换后立即生效。");
+        return WCLiquidGlassFooterLabel(@"WCGlass 返回修复与素材文件保护立即生效。聊天前后台与键盘布局修复默认开启、独立控制；完全退出并重新启动微信后生效。键盘修复可单独启用，但不会替代前后台的布局与滚动恢复。");
     }
     if (section == 3) {
         return WCLiquidGlassFooterLabel(@"默认自动采集尽可能详细的异常与崩溃信息；页面层级诊断也在日志中。插件不主动读取聊天内容，系统异常原因可能包含运行时上下文。");
@@ -1933,7 +1933,7 @@ forRowAtIndexPath:(NSIndexPath *)indexPath {
         return WCLiquidGlassFooterHeight(@"按钮与动作、液态适配进入结构化设置页；左滑引用/复读保留独立二级页，左滑菜单大小只影响左滑菜单。", 80.0);
     }
     if (section == 2) {
-        return WCLiquidGlassFooterHeight(@"WCGlass iOS 27 兼容修复用于处理带键盘返回时的闪退；素材文件保护会阻止微信磁盘扫描删除未知素材，并保持 ThemePro 的删除与移动拦截规则。开关切换后立即生效。", 88.0);
+        return WCLiquidGlassFooterHeight(@"WCGlass 返回修复与素材文件保护立即生效。聊天前后台与键盘布局修复默认开启、独立控制；完全退出并重新启动微信后生效。键盘修复可单独启用，但不会替代前后台的布局与滚动恢复。", 104.0);
     }
     return section == 3
         ? WCLiquidGlassFooterHeight(@"默认自动采集尽可能详细的异常与崩溃信息；页面层级诊断也在日志中。插件不主动读取聊天内容，系统异常原因可能包含运行时上下文。", 88.0)
@@ -2019,6 +2019,22 @@ forRowAtIndexPath:(NSIndexPath *)indexPath {
         [wcGlassCompatibilitySwitch addTarget:self action:@selector(wc_wcGlassCompatibilityChanged:) forControlEvents:UIControlEventValueChanged];
         cell.accessoryView = wcGlassCompatibilitySwitch;
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
+    } else if (indexPath.section == 2 && indexPath.row == 1) {
+        WCLiquidGlassConfigureCell(cell, @"聊天前后台恢复修复", @"修复切回微信后消息遮挡、滚动错位",
+                                   WCLiquidGlassSettingsIconImage(WCLiquidGlassSettingsIconKindCompatibility, 32.0), UIColor.labelColor);
+        UISwitch *toggle = [[UISwitch alloc] init];
+        toggle.on = WCLiquidGlassPreferences.chatForegroundRepairEnabled;
+        [toggle addTarget:self action:@selector(wc_chatForegroundRepairChanged:) forControlEvents:UIControlEventValueChanged];
+        cell.accessoryView = toggle;
+        cell.selectionStyle = UITableViewCellSelectionStyleNone;
+    } else if (indexPath.section == 2 && indexPath.row == 2) {
+        WCLiquidGlassConfigureCell(cell, @"聊天键盘布局修复", @"修复键盘弹收后遮挡、错位与闪烁",
+                                   WCLiquidGlassSettingsIconImage(WCLiquidGlassSettingsIconKindCompatibility, 32.0), UIColor.labelColor);
+        UISwitch *toggle = [[UISwitch alloc] init];
+        toggle.on = WCLiquidGlassPreferences.chatKeyboardRepairEnabled;
+        [toggle addTarget:self action:@selector(wc_chatKeyboardRepairChanged:) forControlEvents:UIControlEventValueChanged];
+        cell.accessoryView = toggle;
+        cell.selectionStyle = UITableViewCellSelectionStyleNone;
     } else if (indexPath.section == 2) {
         WCLiquidGlassConfigureCell(cell, @"素材文件保护", @"保护未知素材，阻止删除与移动清理",
                                    WCLiquidGlassSettingsIconImage(WCLiquidGlassSettingsIconKindCompatibility, 32.0), UIColor.labelColor);
@@ -2087,6 +2103,14 @@ forRowAtIndexPath:(NSIndexPath *)indexPath {
 
 - (void)wc_wcGlassCompatibilityChanged:(UISwitch *)sender {
     [WCLiquidGlassPreferences setWCGlassIOS27CompatibilityEnabled:sender.isOn];
+}
+
+- (void)wc_chatForegroundRepairChanged:(UISwitch *)sender {
+    [WCLiquidGlassPreferences setChatForegroundRepairEnabled:sender.isOn];
+}
+
+- (void)wc_chatKeyboardRepairChanged:(UISwitch *)sender {
+    [WCLiquidGlassPreferences setChatKeyboardRepairEnabled:sender.isOn];
 }
 
 - (void)wc_materialFileProtectionChanged:(UISwitch *)sender {
@@ -2290,7 +2314,7 @@ didPickDocumentsAtURLs:(NSArray<NSURL *> *)URLs {
     }
     UIAlertController *sheet = WCLiquidGlassMakeActionSheet(self.configurationActionSourceView ?: self.tableView,
                                                              @"配置已恢复",
-                                                             @"已应用备份中的 WCLiquidGlass 设置。");
+                                                             @"已恢复备份中的 WCLiquidGlass 设置。聊天前后台与键盘布局修复将在重新启动微信后生效。");
     [sheet addAction:[UIAlertAction actionWithTitle:@"知道了" style:UIAlertActionStyleDefault handler:nil]];
     [self presentViewController:sheet animated:YES completion:nil];
 }
@@ -2298,7 +2322,7 @@ didPickDocumentsAtURLs:(NSArray<NSURL *> *)URLs {
 - (void)wc_confirmRestoreFromView:(UIView *)sourceView {
     UIAlertController *sheet = WCLiquidGlassMakeActionSheet(sourceView,
                                                              @"恢复默认设置？",
-                                                             @"开关、菜单样式与大小、紧凑布局、入口位置、按钮动作、素材保护、兼容性和诊断选项都会恢复，且无法撤销。");
+                                                             @"开关、菜单样式与大小、紧凑布局、入口位置、按钮动作、素材保护、兼容性和诊断选项都会恢复，且无法撤销。聊天前后台与键盘布局修复需重新启动微信后生效。");
     [sheet addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
     [sheet addAction:[UIAlertAction actionWithTitle:@"恢复"
                                              style:UIAlertActionStyleDestructive
