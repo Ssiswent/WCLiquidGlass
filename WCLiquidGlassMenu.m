@@ -866,15 +866,9 @@ static UIImage *WCLiquidGlassImageWithMaximumSide(UIImage *image, CGFloat maximu
     return [sizedImage imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
 }
 
-UIImage *WCLiquidGlassBrandIconImage(CGFloat size, BOOL includesBackground) {
-    (void)includesBackground;
-    BOOL dark = UITraitCollection.currentTraitCollection.userInterfaceStyle == UIUserInterfaceStyleDark;
-    return WCLiquidGlassImageWithMaximumSide(WCLiquidGlassPluginIconAsset(dark ? @"brand-dark.png" : @"brand.png"), size);
-}
-
 #include "WCLiquidGlassBrandAction.h"
 
-static UIImage *WCLiquidGlassActionBrandImage(CGFloat side) {
+static UIImage *WCLiquidGlassRenderBrandMark(CGFloat side, CGFloat magnification) {
     UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
     format.opaque = NO;
     format.scale = 0.0;
@@ -887,10 +881,27 @@ static UIImage *WCLiquidGlassActionBrandImage(CGFloat side) {
         CGContextSetFlatness(context, 0.1);
         CGFloat scale = side / 1024.0;
         CGContextScaleCTM(context, scale, scale);
+        CGContextTranslateCTM(context, 512.0, 512.0);
+        CGContextScaleCTM(context, magnification, magnification);
+        CGContextTranslateCTM(context, -512.0, -512.0);
         BOOL dark = UITraitCollection.currentTraitCollection.userInterfaceStyle == UIUserInterfaceStyleDark;
         WCLiquidGlassDrawActionBrand(context, dark);
     }];
     return [image imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
+}
+
+static UIImage *WCLiquidGlassActionBrandImage(CGFloat side) {
+    return WCLiquidGlassRenderBrandMark(side, 1.0);
+}
+
+UIImage *WCLiquidGlassBrandIconImage(CGFloat size, BOOL includesBackground) {
+    if (!includesBackground) {
+        // Same canonical water jellyfish, with no square substrate; use
+        // a larger optical footprint in the 58pt header slot.
+        return WCLiquidGlassRenderBrandMark(size, 1.27);
+    }
+    BOOL dark = UITraitCollection.currentTraitCollection.userInterfaceStyle == UIUserInterfaceStyleDark;
+    return WCLiquidGlassImageWithMaximumSide(WCLiquidGlassPluginIconAsset(dark ? @"brand-dark.png" : @"brand.png"), size);
 }
 
 UIImage *WCLiquidGlassImageForAction(NSString *actionIdentifier, CGFloat buttonDiameter) {

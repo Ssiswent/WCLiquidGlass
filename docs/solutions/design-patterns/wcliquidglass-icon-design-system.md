@@ -73,13 +73,13 @@ Quick Look 会把 SVG 透明背景错误烘焙成白色，因此只允许 `librs
 
 ## Implementation Rules
 
-1. `WCLiquidGlassSettingsIconImage` 与 `WCLiquidGlassBrandIconImage` 优先从构建时嵌入 dylib 的固定 PNG 字节创建图片，并以 `UIImageRenderingModeAlwaysOriginal` 返回；README 使用同一批品牌 PNG。
+1. `WCLiquidGlassSettingsIconImage` 与带底板的 `WCLiquidGlassBrandIconImage` 从构建时嵌入 dylib 的固定 PNG 字节创建图片，并以 `UIImageRenderingModeAlwaysOriginal` 返回；README 使用同一批品牌 PNG。品牌卡选择无底板的同源矢量 Logo。
 2. 微信进程可能无法读取 rootless 安装目录，因此不能只依赖 `/var/jb/Library/Application Support/...` 路径。嵌入资源是可靠显示路径，外部文件读取仅为异常回退。
 3. 除由 SVG 自动生成的品牌动作路径外，不在运行时重绘或 tint 自有图标。
 4. 新图标先判断是否属于微信原生功能。属于微信功能则扩展主题素材映射；只属于本插件设置或管理功能时才增加到 `Resources/Icons`、嵌入资源映射与静态文件名映射。
 5. SVG 采用 100×100 `viewBox`，透明背景，纯黑 `#050505` 前层与中性灰 `#b9b7b2` 后层；菜单的六枚前层圆心位于半径 28 的规则圆周，后层位于半径 34 的同一圆周。
 6. 每次改动必须依次检查：SVG 总览、渲染 PNG、32pt 设置单元格、58pt 品牌卡和环形菜单中的“WCLiquidGlass 设置”入口；确认后再构建 `.deb`。
-7. 品牌卡通过 `WCLiquidGlassBrandIconImage` 使用 `Brand.png` 并按 58pt 显示。动作列表与环形菜单入口必须使用 `BrandAction.svg` 的同组路径，在 28×28pt 槽位的当前屏幕 scale 上直接绘制生成路径；实际图形约 18pt，匹配微信素材的光学大小；不得用运行时缩小原始品牌 PNG 替代。
+7. 品牌卡通过 `WCLiquidGlassBrandIconImage(58.0, NO)` 直接绘制无底板的同源水母 Logo，光学宽度约 47.5pt，自动适配深浅色。动作列表与环形菜单入口必须使用 `BrandAction.svg` 的同组路径，在 28×28pt 槽位的当前屏幕 scale 上直接绘制生成路径；实际图形约 18pt，匹配微信素材的光学大小；不得用运行时缩小原始品牌 PNG 替代。
 8. `UIListContentImageProperties.maximumSize` 只限制图片最大值，不保证标题起点。所有设置与动作列表必须同时指定 `reservedLayoutSize = 28×28pt`，使不同 SVG 或 PNG 的标题严格对齐。
 
 ## Related

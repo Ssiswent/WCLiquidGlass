@@ -1721,6 +1721,7 @@ forRowAtIndexPath:(NSIndexPath *)indexPath {
 @property(nonatomic, strong) NSLayoutConstraint *brandCardLeadingConstraint;
 @property(nonatomic, strong) NSLayoutConstraint *brandCardTrailingConstraint;
 
+- (void)wc_alignBrandCardWithCell:(UITableViewCell *)cell;
 - (NSString *)wc_menuStylePresentationTitle;
 - (UIMenu *)wc_menuStyleHierarchyMenu;
 - (void)wc_presentMenuStyleSheet;
@@ -1769,6 +1770,7 @@ forRowAtIndexPath:(NSIndexPath *)indexPath {
   willDisplayCell:(UITableViewCell *)cell
 forRowAtIndexPath:(NSIndexPath *)indexPath {
     WCLiquidGlassStyleCardCell(cell, indexPath, tableView);
+    [self wc_alignBrandCardWithCell:cell];
 }
 
 - (void)viewDidLayoutSubviews {
@@ -1783,11 +1785,37 @@ forRowAtIndexPath:(NSIndexPath *)indexPath {
         self.tableView.tableHeaderView = header;
     }
 
-    // The table header is full-width, unlike inset-grouped rows. Use the
-    // table's horizontal safe area even when the header width is unchanged.
+    [self wc_alignBrandCardWithCell:self.tableView.visibleCells.firstObject];
+}
+
+- (void)wc_alignBrandCardWithCell:(UITableViewCell *)cell {
+    UIView *header = self.tableView.tableHeaderView;
+    if (!header || !self.brandCardLeadingConstraint || !self.brandCardTrailingConstraint) {
+        return;
+    }
+
+    // UIKit inset-grouped rows use the greater of their normal inset and
+    // the safe area, not their sum. Measure an actual row when available
+    // so wider layouts and asymmetric safe areas share the same edges.
     CGRect safeFrame = [self.tableView convertRect:self.tableView.safeAreaLayoutGuide.layoutFrame toView:header];
-    CGFloat leading = 20.0 + MAX(0.0, CGRectGetMinX(safeFrame) - CGRectGetMinX(header.bounds));
-    CGFloat trailing = -20.0 - MAX(0.0, CGRectGetMaxX(header.bounds) - CGRectGetMaxX(safeFrame));
+    CGFloat left = MAX(CGRectGetMinX(header.bounds) + 20.0, CGRectGetMinX(safeFrame));
+    CGFloat right = MIN(CGRectGetMaxX(header.bounds) - 20.0, CGRectGetMaxX(safeFrame));
+    if (cell.superview) {
+        CGRect rowFrame = [cell convertRect:cell.bounds toView:header];
+        CGFloat rowLeft = CGRectGetMinX(rowFrame);
+        CGFloat rowRight = CGRectGetMaxX(rowFrame);
+        // Some UIKit versions report a full-width cell with an inset
+        // background. Only use row geometry if it is actually inset.
+        if (rowLeft >= left - 0.5 && rowRight <= right + 0.5 && rowRight > rowLeft) {
+            left = rowLeft;
+            right = rowRight;
+        }
+    }
+    CGFloat leading = left - CGRectGetMinX(header.bounds);
+    CGFloat trailing = right - CGRectGetMaxX(header.bounds);
+    if (right <= left) {
+        return;
+    }
     if (fabs(self.brandCardLeadingConstraint.constant - leading) > 0.5 ||
         fabs(self.brandCardTrailingConstraint.constant - trailing) > 0.5) {
         self.brandCardLeadingConstraint.constant = leading;
@@ -1813,7 +1841,11 @@ forRowAtIndexPath:(NSIndexPath *)indexPath {
     card.layer.cornerCurve = kCACornerCurveContinuous;
     card.clipsToBounds = YES;
 
-    UIImageView *brandIcon = [[UIImageView alloc] initWithImage:WCLiquidGlassBrandIconImage(58.0, YES)];
+    __block UIImage *brandImage;
+    [self.traitCollection performAsCurrentTraitCollection:^{
+        brandImage = WCLiquidGlassBrandIconImage(58.0, NO);
+    }];
+    UIImageView *brandIcon = [[UIImageView alloc] initWithImage:brandImage];
     brandIcon.translatesAutoresizingMaskIntoConstraints = NO;
     brandIcon.contentMode = UIViewContentModeScaleAspectFit;
 
@@ -1863,8 +1895,8 @@ forRowAtIndexPath:(NSIndexPath *)indexPath {
     [brandDetails addSubview:versionBadge];
     [versionBadge addSubview:version];
     UIEdgeInsets safeInsets = self.tableView.safeAreaInsets;
-    self.brandCardLeadingConstraint = [card.leftAnchor constraintEqualToAnchor:header.leftAnchor constant:20.0 + safeInsets.left];
-    self.brandCardTrailingConstraint = [card.rightAnchor constraintEqualToAnchor:header.rightAnchor constant:-20.0 - safeInsets.right];
+    self.brandCardLeadingConstraint = [card.leftAnchor constraintEqualToAnchor:header.leftAnchor constant:MAX(20.0, safeInsets.left)];
+    self.brandCardTrailingConstraint = [card.rightAnchor constraintEqualToAnchor:header.rightAnchor constant:-MAX(20.0, safeInsets.right)];
     [NSLayoutConstraint activateConstraints:@[
         self.brandCardLeadingConstraint,
         self.brandCardTrailingConstraint,
