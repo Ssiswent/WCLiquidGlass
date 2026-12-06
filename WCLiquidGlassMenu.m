@@ -872,10 +872,7 @@ UIImage *WCLiquidGlassBrandIconImage(CGFloat size, BOOL includesBackground) {
     return WCLiquidGlassImageWithMaximumSide(WCLiquidGlassPluginIconAsset(dark ? @"brand-dark.png" : @"brand.png"), size);
 }
 
-static void WCLiquidGlassFillActionBrandPath(UIBezierPath *path, UIColor *color) {
-    [color setFill];
-    [path fill];
-}
+#include "WCLiquidGlassBrandAction.h"
 
 static UIImage *WCLiquidGlassActionBrandImage(CGFloat side) {
     UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
@@ -890,89 +887,8 @@ static UIImage *WCLiquidGlassActionBrandImage(CGFloat side) {
         CGContextSetFlatness(context, 0.1);
         CGFloat scale = side / 1024.0;
         CGContextScaleCTM(context, scale, scale);
-        CGContextTranslateCTM(context, 182.0, 191.0);
-        CGContextScaleCTM(context, 1.378, 1.378);
         BOOL dark = UITraitCollection.currentTraitCollection.userInterfaceStyle == UIUserInterfaceStyleDark;
-        UIColor *black = dark ? [UIColor colorWithRed:0.949 green:0.949 blue:0.969 alpha:1.0]
-                             : [UIColor colorWithWhite:0.02 alpha:1.0];
-        UIColor *gray = dark ? [UIColor colorWithRed:0.557 green:0.557 blue:0.576 alpha:1.0]
-                            : [UIColor colorWithRed:0.725 green:0.718 blue:0.698 alpha:1.0];
-
-        UIBezierPath *underside = [UIBezierPath bezierPath];
-        [underside moveToPoint:CGPointMake(232.0, 298.0)];
-        [underside addCurveToPoint:CGPointMake(314.0, 295.0) controlPoint1:CGPointMake(262.0, 307.0) controlPoint2:CGPointMake(288.0, 303.0)];
-        [underside addCurveToPoint:CGPointMake(389.0, 303.0) controlPoint1:CGPointMake(340.0, 287.0) controlPoint2:CGPointMake(366.0, 293.0)];
-        [underside addCurveToPoint:CGPointMake(447.0, 297.0) controlPoint1:CGPointMake(410.0, 312.0) controlPoint2:CGPointMake(431.0, 309.0)];
-        [underside addCurveToPoint:CGPointMake(407.0, 319.0) controlPoint1:CGPointMake(443.0, 311.0) controlPoint2:CGPointMake(429.0, 318.0)];
-        [underside addCurveToPoint:CGPointMake(344.0, 307.0) controlPoint1:CGPointMake(382.0, 321.0) controlPoint2:CGPointMake(363.0, 312.0)];
-        [underside addCurveToPoint:CGPointMake(279.0, 313.0) controlPoint1:CGPointMake(320.0, 300.0) controlPoint2:CGPointMake(299.0, 307.0)];
-        [underside addCurveToPoint:CGPointMake(222.0, 309.0) controlPoint1:CGPointMake(258.0, 319.0) controlPoint2:CGPointMake(238.0, 315.0)];
-        [underside closePath];
-        WCLiquidGlassFillActionBrandPath(underside, gray);
-
-        UIBezierPath *leftTentacle = [UIBezierPath bezierPath];
-        [leftTentacle moveToPoint:CGPointMake(123.0, 330.0)];
-        [leftTentacle addCurveToPoint:CGPointMake(174.0, 338.0) controlPoint1:CGPointMake(140.0, 313.0) controlPoint2:CGPointMake(164.0, 317.0)];
-        [leftTentacle addCurveToPoint:CGPointMake(175.0, 424.0) controlPoint1:CGPointMake(184.0, 359.0) controlPoint2:CGPointMake(182.0, 398.0)];
-        [leftTentacle addCurveToPoint:CGPointMake(124.0, 448.0) controlPoint1:CGPointMake(169.0, 447.0) controlPoint2:CGPointMake(146.0, 454.0)];
-        [leftTentacle addCurveToPoint:CGPointMake(98.0, 398.0) controlPoint1:CGPointMake(103.0, 442.0) controlPoint2:CGPointMake(96.0, 423.0)];
-        [leftTentacle addCurveToPoint:CGPointMake(123.0, 330.0) controlPoint1:CGPointMake(100.0, 371.0) controlPoint2:CGPointMake(104.0, 349.0)];
-        [leftTentacle closePath];
-        WCLiquidGlassFillActionBrandPath(leftTentacle, black);
-
-        UIBezierPath *middleTentacle = [UIBezierPath bezierPath];
-        [middleTentacle moveToPoint:CGPointMake(224.0, 327.0)];
-        [middleTentacle addCurveToPoint:CGPointMake(275.0, 337.0) controlPoint1:CGPointMake(241.0, 311.0) controlPoint2:CGPointMake(264.0, 316.0)];
-        [middleTentacle addCurveToPoint:CGPointMake(277.0, 425.0) controlPoint1:CGPointMake(285.0, 358.0) controlPoint2:CGPointMake(283.0, 399.0)];
-        [middleTentacle addCurveToPoint:CGPointMake(226.0, 448.0) controlPoint1:CGPointMake(271.0, 448.0) controlPoint2:CGPointMake(248.0, 454.0)];
-        [middleTentacle addCurveToPoint:CGPointMake(201.0, 398.0) controlPoint1:CGPointMake(205.0, 442.0) controlPoint2:CGPointMake(199.0, 422.0)];
-        [middleTentacle addCurveToPoint:CGPointMake(224.0, 327.0) controlPoint1:CGPointMake(202.0, 370.0) controlPoint2:CGPointMake(206.0, 347.0)];
-        [middleTentacle closePath];
-        WCLiquidGlassFillActionBrandPath(middleTentacle, black);
-
-        UIBezierPath *rightTentacle = [UIBezierPath bezierPath];
-        [rightTentacle moveToPoint:CGPointMake(325.0, 329.0)];
-        [rightTentacle addCurveToPoint:CGPointMake(376.0, 338.0) controlPoint1:CGPointMake(342.0, 313.0) controlPoint2:CGPointMake(365.0, 317.0)];
-        [rightTentacle addCurveToPoint:CGPointMake(379.0, 424.0) controlPoint1:CGPointMake(386.0, 359.0) controlPoint2:CGPointMake(385.0, 398.0)];
-        [rightTentacle addCurveToPoint:CGPointMake(328.0, 448.0) controlPoint1:CGPointMake(373.0, 447.0) controlPoint2:CGPointMake(350.0, 454.0)];
-        [rightTentacle addCurveToPoint:CGPointMake(302.0, 398.0) controlPoint1:CGPointMake(307.0, 442.0) controlPoint2:CGPointMake(301.0, 423.0)];
-        [rightTentacle addCurveToPoint:CGPointMake(325.0, 329.0) controlPoint1:CGPointMake(304.0, 371.0) controlPoint2:CGPointMake(307.0, 349.0)];
-        [rightTentacle closePath];
-        WCLiquidGlassFillActionBrandPath(rightTentacle, gray);
-
-        UIBezierPath *dome = [UIBezierPath bezierPath];
-        [dome moveToPoint:CGPointMake(16.0, 255.0)];
-        [dome addCurveToPoint:CGPointMake(80.0, 81.0) controlPoint1:CGPointMake(10.0, 196.0) controlPoint2:CGPointMake(34.0, 133.0)];
-        [dome addCurveToPoint:CGPointMake(238.0, 17.0) controlPoint1:CGPointMake(120.0, 37.0) controlPoint2:CGPointMake(176.0, 18.0)];
-        [dome addCurveToPoint:CGPointMake(405.0, 79.0) controlPoint1:CGPointMake(302.0, 16.0) controlPoint2:CGPointMake(361.0, 37.0)];
-        [dome addCurveToPoint:CGPointMake(468.0, 233.0) controlPoint1:CGPointMake(446.0, 118.0) controlPoint2:CGPointMake(468.0, 175.0)];
-        [dome addCurveToPoint:CGPointMake(429.0, 301.0) controlPoint1:CGPointMake(468.0, 269.0) controlPoint2:CGPointMake(455.0, 290.0)];
-        [dome addCurveToPoint:CGPointMake(355.0, 288.0) controlPoint1:CGPointMake(402.0, 312.0) controlPoint2:CGPointMake(379.0, 294.0)];
-        [dome addCurveToPoint:CGPointMake(272.0, 304.0) controlPoint1:CGPointMake(326.0, 281.0) controlPoint2:CGPointMake(299.0, 294.0)];
-        [dome addCurveToPoint:CGPointMake(195.0, 299.0) controlPoint1:CGPointMake(245.0, 314.0) controlPoint2:CGPointMake(220.0, 311.0)];
-        [dome addCurveToPoint:CGPointMake(128.0, 294.0) controlPoint1:CGPointMake(170.0, 287.0) controlPoint2:CGPointMake(150.0, 286.0)];
-        [dome addCurveToPoint:CGPointMake(55.0, 297.0) controlPoint1:CGPointMake(101.0, 305.0) controlPoint2:CGPointMake(78.0, 306.0)];
-        [dome addCurveToPoint:CGPointMake(16.0, 255.0) controlPoint1:CGPointMake(31.0, 288.0) controlPoint2:CGPointMake(18.0, 272.0)];
-        [dome closePath];
-        WCLiquidGlassFillActionBrandPath(dome, black);
-
-        UIBezierPath *window = [UIBezierPath bezierPath];
-        [window moveToPoint:CGPointMake(347.0, 178.0)];
-        [window addCurveToPoint:CGPointMake(420.0, 198.0) controlPoint1:CGPointMake(374.0, 170.0) controlPoint2:CGPointMake(404.0, 178.0)];
-        [window addCurveToPoint:CGPointMake(412.0, 251.0) controlPoint1:CGPointMake(434.0, 216.0) controlPoint2:CGPointMake(430.0, 239.0)];
-        [window addCurveToPoint:CGPointMake(342.0, 239.0) controlPoint1:CGPointMake(391.0, 264.0) controlPoint2:CGPointMake(359.0, 258.0)];
-        [window addCurveToPoint:CGPointMake(347.0, 178.0) controlPoint1:CGPointMake(325.0, 219.0) controlPoint2:CGPointMake(328.0, 187.0)];
-        [window closePath];
-        WCLiquidGlassFillActionBrandPath(window, gray);
-
-        UIBezierPath *windowCutout = [UIBezierPath bezierPath];
-        [windowCutout moveToPoint:CGPointMake(418.0, 210.0)];
-        [windowCutout addCurveToPoint:CGPointMake(432.0, 228.0) controlPoint1:CGPointMake(427.0, 211.0) controlPoint2:CGPointMake(432.0, 218.0)];
-        [windowCutout addCurveToPoint:CGPointMake(418.0, 247.0) controlPoint1:CGPointMake(432.0, 238.0) controlPoint2:CGPointMake(427.0, 245.0)];
-        [windowCutout addCurveToPoint:CGPointMake(409.0, 229.0) controlPoint1:CGPointMake(412.0, 242.0) controlPoint2:CGPointMake(409.0, 236.0)];
-        [windowCutout addCurveToPoint:CGPointMake(418.0, 210.0) controlPoint1:CGPointMake(409.0, 221.0) controlPoint2:CGPointMake(412.0, 215.0)];
-        [windowCutout closePath];
-        WCLiquidGlassFillActionBrandPath(windowCutout, black);
+        WCLiquidGlassDrawActionBrand(context, dark);
     }];
     return [image imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
 }

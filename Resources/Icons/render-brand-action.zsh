@@ -3,9 +3,7 @@ set -euo pipefail
 
 project_dir=${0:A:h:h:h}
 renderer="$(brew --prefix librsvg)/bin/rsvg-convert"
-source="$project_dir/Resources/Icons/Source/BrandAction.svg"
-rendered="$project_dir/Resources/Icons/Rendered/brand-action.png"
-installed="$project_dir/layout/Library/Application Support/WCLiquidGlass/Icons/brand-action.png"
-
-"$renderer" --width 1024 --height 1024 --output "$rendered" "$source"
-cp "$rendered" "$installed"
+python="${PYTHON3:-/usr/local/bin/python3}"
+"$python" "$project_dir/Resources/Icons/render-brand-action.py"
+"$renderer" --width 1024 --height 1024 --output "$project_dir/Resources/Icons/Rendered/brand-action.png" "$project_dir/Resources/Icons/Source/BrandAction.svg"
+"$renderer" --width 1024 --height 1024 --output "$project_dir/Resources/Icons/Rendered/brand-action-dark.png" "$project_dir/Resources/Icons/Source/dark/BrandAction.svg"

@@ -3,24 +3,26 @@ set -euo pipefail
 
 project_dir=${0:A:h:h:h}
 renderer="$(brew --prefix librsvg)/bin/rsvg-convert"
-python="${PYTHON3:-/usr/local/bin/python3}"
 rendered="$project_dir/Resources/Icons/Rendered"
 icons=(menu size compact-layout glass-appearance actions compatibility crash-capture crash-logs restore)
 
 mode=${1:-dark}
-if [[ "$mode" != "dark" && "$mode" != "all" ]]; then
-  print -u2 "usage: ${0:t} [dark|all]"
+if [[ "$mode" != "dark" && "$mode" != "all" && "$mode" != "brand" ]]; then
+  print -u2 "usage: ${0:t} [dark|all|brand]"
   exit 64
 fi
 
-for icon in $icons; do
-  if [[ "$mode" == "all" ]]; then
-    "$renderer" --width 400 --height 400 --output "$rendered/$icon.png" "$project_dir/Resources/Icons/Source/$icon.svg"
-  fi
-  "$renderer" --width 400 --height 400 --output "$rendered/$icon-dark.png" "$project_dir/Resources/Icons/Source/dark/$icon.svg"
-done
-"$python" "$project_dir/Resources/Icons/render-brand-dark.py"
+if [[ "$mode" != "brand" ]]; then
+  for icon in $icons; do
+    if [[ "$mode" == "all" ]]; then
+      "$renderer" --width 400 --height 400 --output "$rendered/$icon.png" "$project_dir/Resources/Icons/Source/$icon.svg"
+    fi
+    "$renderer" --width 400 --height 400 --output "$rendered/$icon-dark.png" "$project_dir/Resources/Icons/Source/dark/$icon.svg"
+  done
+fi
+cp "$project_dir/Resources/Icons/Source/Brand.png" "$rendered/brand.png"
 cp "$project_dir/Resources/Icons/Source/dark/Brand.png" "$rendered/brand-dark.png"
+zsh "$project_dir/Resources/Icons/render-brand-action.zsh"
 
 {
   print '/* Generated from Resources/Icons/Rendered. Do not edit by hand. */'

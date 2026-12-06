@@ -1,0 +1,118 @@
+{
+  "fill": {
+    "linear-gradient": [
+      "extended-srgb:0.9569,0.9882,0.9765,1",
+      "extended-srgb:0.8667,0.9373,0.9098,1"
+    ]
+  },
+  "supported-platforms": {
+    "squares": "shared"
+  },
+  "groups": [
+    {
+      "name": "Expression",
+      "layers": [
+        {
+          "image-name": "Face.png",
+          "name": "Face",
+          "glass": false,
+          "position": {
+            "scale": 1,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "refractivity": {
+        "enabled": false,
+        "depth": 0,
+        "strength": 0
+      },
+      "specular": false,
+      "translucency": {
+        "enabled": false,
+        "value": 0.15
+      }
+    },
+    {
+      "name": "Soft jelly bell",
+      "layers": [
+        {
+          "image-name": "Bell.png",
+          "name": "Bell",
+          "glass": false,
+          "position": {
+            "scale": 1,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "refractivity": {
+        "enabled": false,
+        "depth": 0,
+        "strength": 0
+      },
+      "specular": false,
+      "translucency": {
+        "enabled": false,
+        "value": 0.15
+      }
+    },
+    {
+      "name": "Rounded legs",
+      "layers": [
+        {
+          "image-name": "Left-leg.png",
+          "name": "Left-leg",
+          "glass": false,
+          "position": {
+            "scale": 1,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "image-name": "Middle-leg.png",
+          "name": "Middle-leg",
+          "glass": false,
+          "position": {
+            "scale": 1,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "image-name": "Right-leg.png",
+          "name": "Right-leg",
+          "glass": false,
+          "position": {
+            "scale": 1,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "refractivity": {
+        "enabled": false,
+        "depth": 0,
+        "strength": 0
+      },
+      "specular": false,
+      "translucency": {
+        "enabled": false,
+        "value": 0.15
+      }
+    }
+  ]
+}
