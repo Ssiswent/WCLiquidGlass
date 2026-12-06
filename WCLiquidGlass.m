@@ -1718,6 +1718,8 @@ forRowAtIndexPath:(NSIndexPath *)indexPath {
 @property(nonatomic, strong) UISwitch *enabledSwitch;
 @property(nonatomic, strong) UISwitch *materialFileProtectionSwitch;
 @property(nonatomic, weak) UIView *configurationActionSourceView;
+@property(nonatomic, strong) NSLayoutConstraint *brandCardLeadingConstraint;
+@property(nonatomic, strong) NSLayoutConstraint *brandCardTrailingConstraint;
 
 - (NSString *)wc_menuStylePresentationTitle;
 - (UIMenu *)wc_menuStyleHierarchyMenu;
@@ -1780,6 +1782,22 @@ forRowAtIndexPath:(NSIndexPath *)indexPath {
         header.frame = CGRectMake(0.0, 0.0, width, WCLiquidGlassHeaderHeight());
         self.tableView.tableHeaderView = header;
     }
+
+    // The table header is full-width, unlike inset-grouped rows. Use the
+    // table's horizontal safe area even when the header width is unchanged.
+    CGRect safeFrame = [self.tableView convertRect:self.tableView.safeAreaLayoutGuide.layoutFrame toView:header];
+    CGFloat leading = 20.0 + MAX(0.0, CGRectGetMinX(safeFrame) - CGRectGetMinX(header.bounds));
+    CGFloat trailing = -20.0 - MAX(0.0, CGRectGetMaxX(header.bounds) - CGRectGetMaxX(safeFrame));
+    if (fabs(self.brandCardLeadingConstraint.constant - leading) > 0.5 ||
+        fabs(self.brandCardTrailingConstraint.constant - trailing) > 0.5) {
+        self.brandCardLeadingConstraint.constant = leading;
+        self.brandCardTrailingConstraint.constant = trailing;
+    }
+}
+
+- (void)viewSafeAreaInsetsDidChange {
+    [super viewSafeAreaInsetsDidChange];
+    [self.view setNeedsLayout];
 }
 
 - (void)viewWillAppear:(BOOL)animated {
@@ -1807,6 +1825,8 @@ forRowAtIndexPath:(NSIndexPath *)indexPath {
     title.text = @"WCLiquidGlass";
     title.font = WCLiquidGlassFont(22.0, UIFontWeightSemibold);
     title.adjustsFontForContentSizeCategory = YES;
+    title.adjustsFontSizeToFitWidth = YES;
+    title.minimumScaleFactor = 0.75;
     title.textColor = UIColor.labelColor;
 
     UILabel *subtitle = [[UILabel alloc] init];
@@ -1842,9 +1862,12 @@ forRowAtIndexPath:(NSIndexPath *)indexPath {
     [brandDetails addSubview:subtitle];
     [brandDetails addSubview:versionBadge];
     [versionBadge addSubview:version];
+    UIEdgeInsets safeInsets = self.tableView.safeAreaInsets;
+    self.brandCardLeadingConstraint = [card.leftAnchor constraintEqualToAnchor:header.leftAnchor constant:20.0 + safeInsets.left];
+    self.brandCardTrailingConstraint = [card.rightAnchor constraintEqualToAnchor:header.rightAnchor constant:-20.0 - safeInsets.right];
     [NSLayoutConstraint activateConstraints:@[
-        [card.leadingAnchor constraintEqualToAnchor:header.leadingAnchor constant:20.0],
-        [card.trailingAnchor constraintEqualToAnchor:header.trailingAnchor constant:-20.0],
+        self.brandCardLeadingConstraint,
+        self.brandCardTrailingConstraint,
         [card.topAnchor constraintEqualToAnchor:header.topAnchor constant:14.0],
         [card.bottomAnchor constraintEqualToAnchor:header.bottomAnchor constant:-12.0],
         [brandIcon.leadingAnchor constraintEqualToAnchor:card.contentView.leadingAnchor constant:22.0],

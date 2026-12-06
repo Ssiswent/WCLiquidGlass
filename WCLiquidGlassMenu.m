@@ -948,6 +948,80 @@ UIImage *WCLiquidGlassImageForAction(NSString *actionIdentifier, CGFloat buttonD
     return image;
 }
 
+// Native liquid-panel menus use outline artwork, without changing radial-menu assets.
+static UIImage *WCLiquidGlassNativeMenuBrandImage(void) {
+    static UIImage *image;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
+        format.opaque = NO;
+        UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(24.0, 24.0)
+                                                                                    format:format];
+        image = [[renderer imageWithActions:^(__unused UIGraphicsImageRendererContext *context) {
+            [UIColor.blackColor setStroke];
+            [UIColor.blackColor setFill];
+            UIBezierPath *bell = [UIBezierPath bezierPath];
+            [bell moveToPoint:CGPointMake(2.7, 11.6)];
+            [bell addCurveToPoint:CGPointMake(12.0, 3.1)
+                    controlPoint1:CGPointMake(2.7, 6.4) controlPoint2:CGPointMake(6.7, 3.1)];
+            [bell addCurveToPoint:CGPointMake(21.3, 11.6)
+                    controlPoint1:CGPointMake(17.3, 3.1) controlPoint2:CGPointMake(21.3, 6.4)];
+            [bell addQuadCurveToPoint:CGPointMake(17.5, 15.5) controlPoint:CGPointMake(21.3, 15.5)];
+            [bell addLineToPoint:CGPointMake(6.5, 15.5)];
+            [bell addQuadCurveToPoint:CGPointMake(2.7, 11.6) controlPoint:CGPointMake(2.7, 15.5)];
+            [bell closePath];
+            bell.lineWidth = 1.5;
+            bell.lineJoinStyle = kCGLineJoinRound;
+            [bell stroke];
+
+            UIBezierPath *tentacles = [UIBezierPath bezierPath];
+            for (NSUInteger i = 0; i < 3; i++) {
+                CGFloat x = 7.0 + 5.0 * i;
+                CGFloat y = i == 1 ? 20.2 : 19.0;
+                [tentacles moveToPoint:CGPointMake(x, 15.5)];
+                [tentacles addLineToPoint:CGPointMake(x, y)];
+            }
+            tentacles.lineWidth = 1.5;
+            tentacles.lineCapStyle = kCGLineCapRound;
+            [tentacles stroke];
+            [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(8.0, 9.3, 1.6, 2.0)] fill];
+            [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(14.4, 9.3, 1.6, 2.0)] fill];
+            UIBezierPath *smile = [UIBezierPath bezierPath];
+            [smile moveToPoint:CGPointMake(10.6, 12.2)];
+            [smile addQuadCurveToPoint:CGPointMake(13.4, 12.2) controlPoint:CGPointMake(12.0, 13.7)];
+            smile.lineWidth = 1.0;
+            smile.lineCapStyle = kCGLineCapRound;
+            [smile stroke];
+        }] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+    });
+    return image;
+}
+
+static UIImage *WCLiquidGlassNativeMenuActionImage(NSString *actionIdentifier) {
+    if ([actionIdentifier isEqualToString:WCLiquidGlassActionSettings]) {
+        return WCLiquidGlassNativeMenuBrandImage();
+    }
+
+    NSString *symbol = WCLiquidGlassActionSymbol(actionIdentifier);
+    if ([actionIdentifier isEqualToString:WCLiquidGlassActionPlugins]) {
+        symbol = @"puzzlepiece.extension";
+    } else if ([actionIdentifier isEqualToString:WCLiquidGlassActionMoments]) {
+        symbol = @"heart.circle";
+    } else if ([actionIdentifier isEqualToString:WCLiquidGlassActionPageHierarchyDiagnostics]) {
+        symbol = @"rectangle.stack";
+    }
+    if ([symbol hasSuffix:@".fill"]) {
+        symbol = [symbol substringToIndex:symbol.length - @".fill".length];
+    }
+    UIImageSymbolConfiguration *configuration = [UIImageSymbolConfiguration configurationWithWeight:UIImageSymbolWeightRegular];
+    configuration = [configuration configurationByApplyingConfiguration:[UIImageSymbolConfiguration configurationPreferringMonochrome]];
+    UIImage *image = [UIImage systemImageNamed:symbol withConfiguration:configuration];
+    if (!image) {
+        image = [UIImage systemImageNamed:@"questionmark.circle" withConfiguration:configuration];
+    }
+    return [image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+}
+
 static UIImage *WCLiquidGlassCloseImage(void) {
     UIImage *image = WCLiquidGlassImageNamedFromCandidates(@[@"icons_outlined_close",
                                                               @"icons_filled_close",
@@ -2372,7 +2446,7 @@ static void WCLiquidGlassPerformAction(NSString *actionIdentifier) {
     __weak typeof(self) weakSelf = self;
     for (NSDictionary<NSString *, id> *item in self.visibleItems.reverseObjectEnumerator) {
         NSString *actionIdentifier = item[@"action"];
-        UIImage *image = WCLiquidGlassImageForAction(actionIdentifier, 56.0);
+        UIImage *image = WCLiquidGlassNativeMenuActionImage(actionIdentifier);
         UIAction *action = [UIAction actionWithTitle:WCLiquidGlassActionTitle(actionIdentifier)
                                                  image:image
                                             identifier:actionIdentifier

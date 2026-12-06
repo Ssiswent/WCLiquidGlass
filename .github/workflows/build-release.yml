@@ -59,6 +59,12 @@ jobs:
             exit 78
           fi
           scripts/verify-project.sh "${package_files[0]}"
+          package_version="$(sed -n 's/^Version:[[:space:]]*//p' control)"
+          release_package="packages/WCLiquidGlass_${package_version}.deb"
+          if [ "${package_files[0]}" != "$release_package" ]; then
+            mv "${package_files[0]}" "$release_package"
+          fi
+          scripts/verify-project.sh "$release_package"
 
       - name: Upload package artifact
         uses: actions/upload-artifact@v7
@@ -83,4 +89,4 @@ jobs:
             echo "Release $release_tag already exists; refusing to replace assets." >&2
             exit 79
           fi
-          gh release create "$release_tag" packages/*.deb --target "$GITHUB_SHA" --title "WCLiquidGlass $package_version" --notes-file "$release_notes_file" --latest
+          gh release create "$release_tag" "packages/WCLiquidGlass_${package_version}.deb" --target "$GITHUB_SHA" --title "WCLiquidGlass $package_version" --notes-file "$release_notes_file" --latest
