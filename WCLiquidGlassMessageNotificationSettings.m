@@ -29,7 +29,6 @@ static NSString *WCLiquidGlassMessageNotificationAppearanceTitle(
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = @"消息通知液态";
-    WCLiquidGlassConfigureSettingsTableBackground(self);
     self.tableView.separatorColor = [UIColor.separatorColor colorWithAlphaComponent:0.30];
     self.tableView.rowHeight = UITableViewAutomaticDimension;
     self.tableView.estimatedRowHeight = 64.0;
@@ -71,7 +70,7 @@ forRowAtIndexPath:(NSIndexPath *)indexPath {
 }
 
 - (CGFloat)tableView:(UITableView *)tableView heightForFooterInSection:(NSInteger)section {
-    return WCLiquidGlassSettingsFooterHeight(@"圆角与四周内边距仅调整液态背景，不改变微信原有头像、文字和按钮布局。液态效果为消息通知单独保存。", 76.0);
+    return WCLiquidGlassSettingsFooterHeight(@"圆角与四周内边距仅调整液态背景，不改变微信原有头像、文字和按钮布局。液态效果为消息通知单独保存。", 76.0, tableView);
 }
 
 - (UITableViewCell *)wc_cellWithTitle:(NSString *)title

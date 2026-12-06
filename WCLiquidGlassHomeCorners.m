@@ -1652,7 +1652,6 @@ static NSString *WCLiquidGlassHomeCornersDisplayValue(CGFloat value) {
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = @"首页圆角与液态";
-    WCLiquidGlassConfigureSettingsTableBackground(self);
     self.tableView.separatorColor = [UIColor.separatorColor colorWithAlphaComponent:0.30];
     self.tableView.rowHeight = UITableViewAutomaticDimension;
     self.tableView.estimatedRowHeight = 64.0;
@@ -1703,7 +1702,7 @@ forRowAtIndexPath:(NSIndexPath *)indexPath {
 
 - (CGFloat)tableView:(UITableView *)tableView heightForFooterInSection:(NSInteger)section {
     NSString *text = [self tableView:tableView titleForFooterInSection:section];
-    return WCLiquidGlassSettingsFooterHeight(text, 68.0);
+    return WCLiquidGlassSettingsFooterHeight(text, 68.0, tableView);
 }
 
 - (UITableViewCell *)wc_cellWithTitle:(NSString *)title

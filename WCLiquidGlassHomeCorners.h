@@ -1,4 +1,4 @@
-#import <UIKit/UIKit.h>
+#import "WCLiquidGlass.h"
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -13,7 +13,7 @@ void WCLiquidGlassStyleSettingsCardCell(UITableViewCell *cell, NSIndexPath *inde
 UIView *WCLiquidGlassSettingsSectionHeader(NSString *text);
 CGFloat WCLiquidGlassSettingsSectionHeaderHeight(void);
 UIView *WCLiquidGlassSettingsFooter(NSString *text);
-CGFloat WCLiquidGlassSettingsFooterHeight(NSString *text, CGFloat minimumHeight);
+CGFloat WCLiquidGlassSettingsFooterHeight(NSString *text, CGFloat minimumHeight, UITableView *tableView);
 void WCLiquidGlassConfigureSettingsCell(UITableViewCell *cell,
                                         NSString *title,
                                         NSString *secondaryText,
@@ -24,7 +24,7 @@ void WCLiquidGlassConfigureSettingsCell(UITableViewCell *cell,
 }
 #endif
 
-@interface WCLiquidGlassHomeCornersController : UITableViewController
+@interface WCLiquidGlassHomeCornersController : WCLiquidGlassSettingsTableController
 @end
 
 NS_ASSUME_NONNULL_END

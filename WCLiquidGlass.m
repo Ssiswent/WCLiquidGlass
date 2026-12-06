@@ -34,8 +34,8 @@ static const NSUInteger WCLiquidGlassMaximumButtonCount = 16;
 
 static UIColor *WCLiquidGlassBackdropTopColor(UITraitCollection *traits) {
     return traits.userInterfaceStyle == UIUserInterfaceStyleDark
-        ? [UIColor colorWithRed:0.12 green:0.07 blue:0.04 alpha:1.0]
-        : [UIColor colorWithRed:1.0 green:0.94 blue:0.84 alpha:1.0];
+        ? [UIColor colorWithRed:0.10 green:0.16 blue:0.15 alpha:1.0]
+        : [UIColor colorWithRed:0.98 green:0.88 blue:0.77 alpha:1.0];
 }
 
 static UIColor *WCLiquidGlassBackdropBaseColor(void) {
@@ -73,9 +73,12 @@ static UIColor *WCLiquidGlassBackdropBaseColor(void) {
     CAGradientLayer *gradient = (CAGradientLayer *)self.layer;
     gradient.colors = dark
         ? @[(id)WCLiquidGlassBackdropTopColor(self.traitCollection).CGColor,
-            (id)[UIColor colorWithRed:0.025 green:0.025 blue:0.04 alpha:1.0].CGColor]
+            (id)[UIColor colorWithRed:0.15 green:0.20 blue:0.23 alpha:1.0].CGColor,
+            (id)[UIColor colorWithRed:0.08 green:0.07 blue:0.15 alpha:1.0].CGColor]
         : @[(id)WCLiquidGlassBackdropTopColor(self.traitCollection).CGColor,
-            (id)[UIColor colorWithRed:0.94 green:0.95 blue:1.0 alpha:1.0].CGColor];
+            (id)[UIColor colorWithRed:0.75 green:0.89 blue:0.83 alpha:1.0].CGColor,
+            (id)[UIColor colorWithRed:0.82 green:0.84 blue:0.96 alpha:1.0].CGColor];
+    gradient.locations = @[@0.0, @0.52, @1.0];
     gradient.startPoint = CGPointMake(0.0, 0.0);
     gradient.endPoint = CGPointMake(1.0, 1.0);
 }
@@ -113,6 +116,120 @@ static UIVisualEffect *WCLiquidGlassGlassEffect(WCLiquidGlassGlassAppearance app
     return [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial];
 }
 
+static const CGFloat WCLiquidGlassSettingsCardRadius = 22.0;
+static const CGFloat WCLiquidGlassSettingsCardMargin = 20.0;
+
+// Inset-grouped geometry already includes safe-area compensation on Duo.
+// Prefer actual inset rows; never add the default margin to a larger safe inset.
+static CGRect WCLiquidGlassSettingsCardHorizontalFrame(UITableView *tableView, UITableViewCell *cell) {
+    CGRect bounds = tableView.bounds;
+    CGRect safeFrame = tableView.safeAreaLayoutGuide.layoutFrame;
+    CGFloat left = MAX(CGRectGetMinX(bounds) + WCLiquidGlassSettingsCardMargin, CGRectGetMinX(safeFrame));
+    CGFloat right = MIN(CGRectGetMaxX(bounds) - WCLiquidGlassSettingsCardMargin, CGRectGetMaxX(safeFrame));
+    if (cell.superview && [cell isDescendantOfView:tableView]) {
+        CGRect rowFrame = [cell convertRect:cell.bounds toView:tableView];
+        CGFloat rowLeft = CGRectGetMinX(rowFrame);
+        CGFloat rowRight = CGRectGetMaxX(rowFrame);
+        if (rowLeft >= left - 0.5 && rowRight <= right + 0.5 && rowRight > rowLeft) {
+            left = rowLeft;
+            right = rowRight;
+        }
+    }
+    return CGRectMake(left, 0.0, MAX(0.0, right - left), 0.0);
+}
+
+static UIVisualEffectView *WCLiquidGlassMakeSettingsCard(void) {
+    UIVisualEffectView *card = [[UIVisualEffectView alloc] initWithEffect:WCLiquidGlassSettingsEffect()];
+    card.layer.cornerRadius = WCLiquidGlassSettingsCardRadius;
+    card.layer.cornerCurve = kCACornerCurveContinuous;
+    card.clipsToBounds = YES;
+    return card;
+}
+
+// One continuous effect per visible section, rather than one effect per row.
+// UIKit still owns cell layout, editing, accessories, selection and scrolling.
+@interface WCLiquidGlassSettingsTableView : UITableView
+@property(nonatomic, strong) NSMutableDictionary<NSNumber *, UIVisualEffectView *> *sectionCards;
+@end
+
+@implementation WCLiquidGlassSettingsTableView
+
+- (instancetype)initWithFrame:(CGRect)frame style:(UITableViewStyle)style {
+    self = [super initWithFrame:frame style:style];
+    if (self) {
+        _sectionCards = [NSMutableDictionary dictionary];
+    }
+    return self;
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    NSMutableDictionary<NSNumber *, UITableViewCell *> *active = [NSMutableDictionary dictionary];
+    UIView *firstCellContainer = nil;
+    NSUInteger firstIndex = NSNotFound;
+    NSArray<UIView *> *subviews = self.subviews;
+    for (UITableViewCell *cell in self.visibleCells) {
+        NSIndexPath *indexPath = [self indexPathForCell:cell];
+        if (!indexPath || indexPath.section >= self.numberOfSections) {
+            continue;
+        }
+        active[@(indexPath.section)] = cell;
+        UIView *container = cell;
+        while (container.superview && container.superview != self) {
+            container = container.superview;
+        }
+        if (container.superview == self) {
+            NSUInteger index = [subviews indexOfObjectIdenticalTo:container];
+            if (index != NSNotFound && index < firstIndex) {
+                firstIndex = index;
+                firstCellContainer = container;
+            }
+        }
+    }
+    for (NSNumber *key in self.sectionCards.allKeys.copy) {
+        if (!active[key] || !firstCellContainer) {
+            [self.sectionCards[key] removeFromSuperview];
+            [self.sectionCards removeObjectForKey:key];
+        }
+    }
+    if (!firstCellContainer) {
+        return;
+    }
+    [active enumerateKeysAndObjectsUsingBlock:^(NSNumber *key, UITableViewCell *cell, __unused BOOL *stop) {
+        NSInteger section = key.integerValue;
+        NSInteger rows = [self numberOfRowsInSection:section];
+        if (rows <= 0) {
+            return;
+        }
+        CGRect first = [self rectForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:section]];
+        CGRect last = [self rectForRowAtIndexPath:[NSIndexPath indexPathForRow:rows - 1 inSection:section]];
+        CGRect horizontal = WCLiquidGlassSettingsCardHorizontalFrame(self, cell);
+        CGRect frame = CGRectMake(CGRectGetMinX(horizontal), CGRectGetMinY(first),
+                                  CGRectGetWidth(horizontal), CGRectGetMaxY(last) - CGRectGetMinY(first));
+        UIVisualEffectView *card = self.sectionCards[key];
+        if (CGRectIsEmpty(frame) || CGRectIsNull(frame) || CGRectIsInfinite(frame)) {
+            [card removeFromSuperview];
+            [self.sectionCards removeObjectForKey:key];
+            return;
+        }
+        if (!card) {
+            card = WCLiquidGlassMakeSettingsCard();
+            card.userInteractionEnabled = NO;
+            card.accessibilityElementsHidden = YES;
+            self.sectionCards[key] = card;
+        }
+        if (card.superview != self ||
+            [self.subviews indexOfObjectIdenticalTo:card] > [self.subviews indexOfObjectIdenticalTo:firstCellContainer]) {
+            [self insertSubview:card belowSubview:firstCellContainer];
+        }
+        if (!CGRectEqualToRect(card.frame, frame)) {
+            [UIView performWithoutAnimation:^{ card.frame = frame; }];
+        }
+    }];
+}
+
+@end
+
 static UIFont *WCLiquidGlassFont(CGFloat size, UIFontWeight weight);
 
 static UIFontTextStyle WCLiquidGlassTextStyleForSize(CGFloat size) {
@@ -140,14 +257,18 @@ static CGFloat WCLiquidGlassSectionHeaderHeight(void) {
     return MAX(38.0, ceil(WCLiquidGlassFont(13.0, UIFontWeightSemibold).lineHeight + 8.0));
 }
 
-static CGFloat WCLiquidGlassFooterHeight(NSString *text, CGFloat minimumHeight) {
+static CGFloat WCLiquidGlassFooterHeight(NSString *text, CGFloat minimumHeight, UITableView *tableView) {
     UIFont *font = WCLiquidGlassFont(13.0, UIFontWeightRegular);
-    CGFloat width = MAX(1.0, UIScreen.mainScreen.bounds.size.width - 40.0);
+    CGFloat cardWidth = CGRectGetWidth(WCLiquidGlassSettingsCardHorizontalFrame(tableView, nil));
+    if (cardWidth <= 40.0) {
+        cardWidth = MAX(40.0, CGRectGetWidth(UIScreen.mainScreen.bounds) - 2.0 * WCLiquidGlassSettingsCardMargin);
+    }
+    CGFloat width = MAX(1.0, cardWidth - 24.0);
     CGRect textBounds = [text boundingRectWithSize:CGSizeMake(width, CGFLOAT_MAX)
                                            options:NSStringDrawingUsesLineFragmentOrigin | NSStringDrawingUsesFontLeading
                                         attributes:@{NSFontAttributeName: font}
                                            context:nil];
-    return MAX(minimumHeight, ceil(textBounds.size.height + 6.0));
+    return MAX(minimumHeight, ceil(textBounds.size.height + 12.0));
 }
 
 static CGFloat WCLiquidGlassHeaderHeight(void) {
@@ -164,10 +285,19 @@ static void WCLiquidGlassConfigureTableBackground(UITableViewController *control
     controller.tableView.backgroundView = [[WCLiquidGlassBackdropView alloc] init];
 }
 
-static void WCLiquidGlassRestoreNativeGroupedCellBackground(UITableViewCell *cell) {
-    if (@available(iOS 14.0, *)) {
-        cell.backgroundConfiguration = [UIBackgroundConfiguration listGroupedCellConfiguration];
-    }
+static void WCLiquidGlassMakeSettingsCellTransparent(UITableViewCell *cell) {
+    cell.backgroundView = nil;
+    cell.backgroundColor = UIColor.clearColor;
+    cell.contentView.backgroundColor = UIColor.clearColor;
+    cell.backgroundConfiguration = [UIBackgroundConfiguration clearConfiguration];
+    // Preserve press feedback without an opaque grouped-cell fill.
+    cell.configurationUpdateHandler = ^(UITableViewCell *updatedCell, UICellConfigurationState *state) {
+        UIBackgroundConfiguration *background = [UIBackgroundConfiguration clearConfiguration];
+        if (state.isHighlighted && updatedCell.selectionStyle != UITableViewCellSelectionStyleNone) {
+            background.backgroundColor = [UIColor.labelColor colorWithAlphaComponent:0.07];
+        }
+        updatedCell.backgroundConfiguration = background;
+    };
 }
 
 static void WCLiquidGlassStyleCardCell(UITableViewCell *cell,
@@ -175,8 +305,26 @@ static void WCLiquidGlassStyleCardCell(UITableViewCell *cell,
                                        UITableView *tableView) {
     (void)indexPath;
     (void)tableView;
-    WCLiquidGlassRestoreNativeGroupedCellBackground(cell);
+    WCLiquidGlassMakeSettingsCellTransparent(cell);
 }
+
+@implementation WCLiquidGlassSettingsTableController
+
+- (void)loadView {
+    WCLiquidGlassSettingsTableView *table = [[WCLiquidGlassSettingsTableView alloc] initWithFrame:CGRectZero
+                                                                                          style:UITableViewStyleInsetGrouped];
+    self.tableView = table;
+    table.delegate = self;
+    table.dataSource = self;
+}
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    WCLiquidGlassConfigureTableBackground(self);
+    self.tableView.separatorColor = [UIColor.separatorColor colorWithAlphaComponent:0.28];
+}
+
+@end
 
 static UIFont *WCLiquidGlassFont(CGFloat size, UIFontWeight weight) {
     NSString *fontName = weight >= UIFontWeightSemibold ? @"PingFangSC-Semibold" : @"PingFangSC-Regular";
@@ -184,31 +332,51 @@ static UIFont *WCLiquidGlassFont(CGFloat size, UIFontWeight weight) {
     return [[UIFontMetrics metricsForTextStyle:WCLiquidGlassTextStyleForSize(size)] scaledFontForFont:font];
 }
 
-static UILabel *WCLiquidGlassSectionLabel(NSString *text, UIColor *color) {
-    UIFont *font = WCLiquidGlassFont(13.0, UIFontWeightSemibold);
-    UILabel *label = [[UILabel alloc] initWithFrame:CGRectMake(20.0, 4.0,
-                                                                UIScreen.mainScreen.bounds.size.width - 40.0,
-                                                                ceil(font.lineHeight + 4.0))];
-    label.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+@interface WCLiquidGlassSettingsSectionTextView : UIView
+@property(nonatomic, strong) UILabel *label;
+@property(nonatomic) BOOL footer;
+@end
+
+@implementation WCLiquidGlassSettingsSectionTextView
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGRect bounds = self.bounds;
+    CGRect horizontal = bounds;
+    for (UIView *ancestor = self.superview; ancestor; ancestor = ancestor.superview) {
+        if ([ancestor isKindOfClass:UITableView.class]) {
+            UITableView *tableView = (UITableView *)ancestor;
+            CGRect card = WCLiquidGlassSettingsCardHorizontalFrame(tableView, tableView.visibleCells.firstObject);
+            horizontal = [tableView convertRect:CGRectMake(card.origin.x, 0.0, card.size.width, 1.0) toView:self];
+            break;
+        }
+    }
+    CGFloat left = MAX(CGRectGetMinX(bounds), CGRectGetMinX(horizontal)) + 12.0;
+    CGFloat right = MIN(CGRectGetMaxX(bounds), CGRectGetMaxX(horizontal)) - 12.0;
+    self.label.frame = CGRectMake(left, 4.0, MAX(1.0, right - left),
+                                  MAX(0.0, CGRectGetHeight(bounds) - 8.0));
+}
+@end
+
+static UIView *WCLiquidGlassSectionText(NSString *text, UIColor *color, BOOL footer) {
+    WCLiquidGlassSettingsSectionTextView *view = [[WCLiquidGlassSettingsSectionTextView alloc] init];
+    view.footer = footer;
+    UILabel *label = [[UILabel alloc] init];
     label.text = text;
-    label.font = font;
+    label.font = WCLiquidGlassFont(13.0, footer ? UIFontWeightRegular : UIFontWeightSemibold);
     label.adjustsFontForContentSizeCategory = YES;
     label.textColor = color;
-    label.numberOfLines = 1;
-    return label;
+    label.numberOfLines = footer ? 0 : 1;
+    view.label = label;
+    [view addSubview:label];
+    return view;
 }
 
-static UILabel *WCLiquidGlassFooterLabel(NSString *text) {
-    UIFont *font = WCLiquidGlassFont(13.0, UIFontWeightRegular);
-    UILabel *label = [[UILabel alloc] initWithFrame:CGRectMake(20.0, 2.0, UIScreen.mainScreen.bounds.size.width - 40.0,
-                                                                WCLiquidGlassFooterHeight(text, 48.0) - 4.0)];
-    label.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-    label.text = text;
-    label.font = font;
-    label.adjustsFontForContentSizeCategory = YES;
-    label.textColor = UIColor.secondaryLabelColor;
-    label.numberOfLines = 0;
-    return label;
+static UIView *WCLiquidGlassSectionLabel(NSString *text, UIColor *color) {
+    return WCLiquidGlassSectionText(text, color, NO);
+}
+
+static UIView *WCLiquidGlassFooterLabel(NSString *text) {
+    return WCLiquidGlassSectionText(text, UIColor.secondaryLabelColor, YES);
 }
 
 static void WCLiquidGlassConfigureCell(UITableViewCell *cell,
@@ -231,7 +399,7 @@ static void WCLiquidGlassConfigureCell(UITableViewCell *cell,
     content.imageProperties.tintColor = UIColor.labelColor;
     content.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(10.0, 16.0, 10.0, 12.0);
     cell.contentConfiguration = content;
-    WCLiquidGlassRestoreNativeGroupedCellBackground(cell);
+    WCLiquidGlassMakeSettingsCellTransparent(cell);
     cell.accessoryView = nil;
     cell.accessoryType = UITableViewCellAccessoryNone;
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;
@@ -344,8 +512,8 @@ UIView *WCLiquidGlassSettingsFooter(NSString *text) {
     return WCLiquidGlassFooterLabel(text);
 }
 
-CGFloat WCLiquidGlassSettingsFooterHeight(NSString *text, CGFloat minimumHeight) {
-    return WCLiquidGlassFooterHeight(text, minimumHeight);
+CGFloat WCLiquidGlassSettingsFooterHeight(NSString *text, CGFloat minimumHeight, UITableView *tableView) {
+    return WCLiquidGlassFooterHeight(text, minimumHeight, tableView);
 }
 
 void WCLiquidGlassConfigureSettingsCell(UITableViewCell *cell,
@@ -384,7 +552,7 @@ static NSString *WCLiquidGlassGlassAppearanceTitle(WCLiquidGlassGlassAppearance 
         return nil;
     }
 
-    self.layer.cornerRadius = 28.0;
+    self.layer.cornerRadius = WCLiquidGlassSettingsCardRadius;
     self.layer.cornerCurve = kCACornerCurveContinuous;
     self.clipsToBounds = YES;
     self.backgroundColor = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
@@ -571,13 +739,12 @@ static NSString *WCLiquidGlassGlassAppearanceTitle(WCLiquidGlassGlassAppearance 
         return nil;
     }
 
-    self.backgroundColor = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
-        return traits.userInterfaceStyle == UIUserInterfaceStyleDark
-            ? [UIColor colorWithWhite:1.0 alpha:0.10]
-            : [UIColor colorWithWhite:1.0 alpha:0.76];
-    }];
-    self.layer.cornerRadius = 28.0;
-    self.layer.cornerCurve = kCACornerCurveContinuous;
+    UIVisualEffectView *card = WCLiquidGlassMakeSettingsCard();
+    card.frame = self.bounds;
+    card.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    card.userInteractionEnabled = NO;
+    [self addSubview:card];
+    self.backgroundColor = UIColor.clearColor;
     _selectionFeedbackGenerator = [[UISelectionFeedbackGenerator alloc] init];
     [_selectionFeedbackGenerator prepare];
 
@@ -771,10 +938,16 @@ static NSString *WCLiquidGlassGlassAppearanceTitle(WCLiquidGlassGlassAppearance 
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = @"液态效果";
+    self.view.backgroundColor = WCLiquidGlassBackdropBaseColor();
+    WCLiquidGlassBackdropView *backdrop = [[WCLiquidGlassBackdropView alloc] initWithFrame:self.view.bounds];
+    backdrop.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    backdrop.userInteractionEnabled = NO;
+    [self.view addSubview:backdrop];
 
     UIScrollView *scrollView = [[UIScrollView alloc] init];
     scrollView.translatesAutoresizingMaskIntoConstraints = NO;
     scrollView.alwaysBounceVertical = YES;
+    scrollView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
     UIView *contentView = [[UIView alloc] init];
     contentView.translatesAutoresizingMaskIntoConstraints = NO;
 
@@ -809,10 +982,10 @@ static NSString *WCLiquidGlassGlassAppearanceTitle(WCLiquidGlassGlassAppearance 
     [contentView addSubview:_appearanceControl];
     [contentView addSubview:_detailLabel];
     [NSLayoutConstraint activateConstraints:@[
-        [scrollView.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
-        [scrollView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [scrollView.leadingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.leadingAnchor],
+        [scrollView.trailingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.trailingAnchor],
         [scrollView.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor],
-        [scrollView.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
+        [scrollView.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor],
         [contentView.leadingAnchor constraintEqualToAnchor:scrollView.contentLayoutGuide.leadingAnchor],
         [contentView.trailingAnchor constraintEqualToAnchor:scrollView.contentLayoutGuide.trailingAnchor],
         [contentView.topAnchor constraintEqualToAnchor:scrollView.contentLayoutGuide.topAnchor],
@@ -865,7 +1038,7 @@ static NSString *WCLiquidGlassGlassAppearanceTitle(WCLiquidGlassGlassAppearance 
 
 @end
 
-@interface WCLiquidGlassButtonEditorController : UITableViewController
+@interface WCLiquidGlassButtonEditorController : WCLiquidGlassSettingsTableController
 
 @property(nonatomic, strong) NSMutableArray<NSMutableDictionary<NSString *, id> *> *items;
 
@@ -922,9 +1095,8 @@ static NSString *WCLiquidGlassGlassAppearanceTitle(WCLiquidGlassGlassAppearance 
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = @"按钮与动作";
-    WCLiquidGlassConfigureTableBackground(self);
     self.tableView.separatorStyle = UITableViewCellSeparatorStyleSingleLine;
-    self.tableView.separatorColor = [UIColor.whiteColor colorWithAlphaComponent:0.52];
+    self.tableView.separatorColor = [UIColor.separatorColor colorWithAlphaComponent:0.28];
     self.tableView.rowHeight = 63.0;
     self.tableView.estimatedRowHeight = 63.0;
     self.tableView.layoutMargins = UIEdgeInsetsMake(0.0, 32.0, 0.0, 16.0);
@@ -1069,23 +1241,7 @@ targetIndexPathForMoveFromRowAtIndexPath:(NSIndexPath *)sourceIndexPath
     cell.layoutMargins = UIEdgeInsetsMake(0.0, 16.0, 0.0, 16.0);
     cell.contentView.layoutMargins = UIEdgeInsetsZero;
     cell.contentConfiguration = content;
-    UIView *groupBackground = [[UIView alloc] init];
-    groupBackground.backgroundColor = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
-        return traits.userInterfaceStyle == UIUserInterfaceStyleDark
-            ? [UIColor colorWithWhite:0.12 alpha:1.0]
-            : [UIColor colorWithRed:0.93 green:0.98 blue:0.96 alpha:1.0];
-    }];
-    groupBackground.layer.cornerCurve = kCACornerCurveContinuous;
-    groupBackground.layer.cornerRadius = 22.0;
-    if (indexPath.row > 0) {
-        groupBackground.layer.maskedCorners &= ~(kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner);
-    }
-    if (indexPath.row + 1 < (NSInteger)self.items.count) {
-        groupBackground.layer.maskedCorners &= ~(kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner);
-    }
-    cell.backgroundView = groupBackground;
-    cell.backgroundConfiguration = nil;
-    cell.backgroundColor = UIColor.clearColor;
+    WCLiquidGlassMakeSettingsCellTransparent(cell);
     cell.selectionStyle = UITableViewCellSelectionStyleNone;
     cell.accessoryType = UITableViewCellAccessoryNone;
     WCLiquidGlassButtonEditorCell *editorCell = (WCLiquidGlassButtonEditorCell *)cell;
@@ -1124,7 +1280,7 @@ static NSString *WCLiquidGlassLogTitle(NSURL *URL) {
     return @"诊断日志";
 }
 
-@interface WCLiquidGlassCrashLogsController : UITableViewController
+@interface WCLiquidGlassCrashLogsController : WCLiquidGlassSettingsTableController
 
 @property(nonatomic, copy) NSArray<NSURL *> *logURLs;
 @property(nonatomic, strong) UIMenu *clearMenu;
@@ -1142,7 +1298,6 @@ static NSString *WCLiquidGlassLogTitle(NSURL *URL) {
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = @"日志";
-    WCLiquidGlassConfigureTableBackground(self);
     self.tableView.separatorColor = [UIColor.separatorColor colorWithAlphaComponent:0.30];
     self.tableView.rowHeight = UITableViewAutomaticDimension;
     self.tableView.estimatedRowHeight = 76.0;
@@ -1209,22 +1364,15 @@ static NSString *WCLiquidGlassLogTitle(NSURL *URL) {
 
 - (CGFloat)tableView:(UITableView *)tableView heightForFooterInSection:(NSInteger)section {
     if (self.logURLs.count == 0) {
-        return WCLiquidGlassFooterHeight(@"暂无日志。可捕获的异常或崩溃会自动出现在这里。", 72.0);
+        return WCLiquidGlassFooterHeight(@"暂无日志。可捕获的异常或崩溃会自动出现在这里。", 72.0, tableView);
     }
-    return WCLiquidGlassFooterHeight(@"最多保留 20 份。点击日志可调用 iOS 系统分享；插件不主动读取聊天内容，系统异常原因可能包含运行时上下文。", 72.0);
+    return WCLiquidGlassFooterHeight(@"最多保留 20 份。点击日志可调用 iOS 系统分享；插件不主动读取聊天内容，系统异常原因可能包含运行时上下文。", 72.0, tableView);
 }
 
 - (void)tableView:(UITableView *)tableView
   willDisplayCell:(UITableViewCell *)cell
 forRowAtIndexPath:(NSIndexPath *)indexPath {
-    WCLiquidGlassRestoreNativeGroupedCellBackground(cell);
-}
-
-- (void)viewDidLayoutSubviews {
-    [super viewDidLayoutSubviews];
-    for (UITableViewCell *cell in self.tableView.visibleCells) {
-        WCLiquidGlassRestoreNativeGroupedCellBackground(cell);
-    }
+    WCLiquidGlassMakeSettingsCellTransparent(cell);
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
@@ -1245,7 +1393,7 @@ forRowAtIndexPath:(NSIndexPath *)indexPath {
                                WCLiquidGlassSettingsIconImage(WCLiquidGlassSettingsIconKindCrashLogs, 32.0), UIColor.labelColor);
     cell.accessibilityHint = URL.lastPathComponent;
     cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
-    WCLiquidGlassRestoreNativeGroupedCellBackground(cell);
+    WCLiquidGlassMakeSettingsCellTransparent(cell);
     return cell;
 }
 
@@ -1286,7 +1434,7 @@ commitEditingStyle:(UITableViewCellEditingStyle)editingStyle
 @end
 
 
-@interface WCLiquidGlassLiquidFeaturesController : UITableViewController
+@interface WCLiquidGlassLiquidFeaturesController : WCLiquidGlassSettingsTableController
 @end
 
 @implementation WCLiquidGlassLiquidFeaturesController
@@ -1335,7 +1483,7 @@ commitEditingStyle:(UITableViewCellEditingStyle)editingStyle
 }
 
 - (CGFloat)tableView:(UITableView *)tableView heightForFooterInSection:(NSInteger)section {
-    return WCLiquidGlassFooterHeight([self tableView:tableView titleForFooterInSection:section], 48.0);
+    return WCLiquidGlassFooterHeight([self tableView:tableView titleForFooterInSection:section], 48.0, tableView);
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
@@ -1396,14 +1544,7 @@ commitEditingStyle:(UITableViewCellEditingStyle)editingStyle
 - (void)tableView:(UITableView *)tableView
   willDisplayCell:(UITableViewCell *)cell
 forRowAtIndexPath:(NSIndexPath *)indexPath {
-    WCLiquidGlassRestoreNativeGroupedCellBackground(cell);
-}
-
-- (void)viewDidLayoutSubviews {
-    [super viewDidLayoutSubviews];
-    for (UITableViewCell *cell in self.tableView.visibleCells) {
-        WCLiquidGlassRestoreNativeGroupedCellBackground(cell);
-    }
+    WCLiquidGlassMakeSettingsCellTransparent(cell);
 }
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
@@ -1484,7 +1625,7 @@ forRowAtIndexPath:(NSIndexPath *)indexPath {
 @end
 
 
-@interface WCLiquidGlassMessageSwipeSettingsController : UITableViewController
+@interface WCLiquidGlassMessageSwipeSettingsController : WCLiquidGlassSettingsTableController
 @end
 
 
@@ -1497,7 +1638,6 @@ forRowAtIndexPath:(NSIndexPath *)indexPath {
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = @"左滑引用/复读";
-    WCLiquidGlassConfigureTableBackground(self);
     self.tableView.separatorColor = [UIColor.separatorColor colorWithAlphaComponent:0.30];
     self.tableView.rowHeight = UITableViewAutomaticDimension;
     self.tableView.estimatedRowHeight = 66.0;
@@ -1540,7 +1680,7 @@ forRowAtIndexPath:(NSIndexPath *)indexPath {
 
 - (CGFloat)tableView:(UITableView *)tableView heightForFooterInSection:(NSInteger)section {
     NSString *text = @"整行左滑后弹出引用、转发或复读菜单；菜单大小只影响左滑菜单，不影响全局悬浮菜单。向左滑动时会跟随手指实时移动。";
-    return WCLiquidGlassFooterHeight(text, 64.0);
+    return WCLiquidGlassFooterHeight(text, 64.0, tableView);
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
@@ -1596,7 +1736,7 @@ forRowAtIndexPath:(NSIndexPath *)indexPath {
 @end
 
 
-@interface WCLiquidGlassMenuStyleSettingsController : UITableViewController
+@interface WCLiquidGlassMenuStyleSettingsController : WCLiquidGlassSettingsTableController
 @end
 
 
@@ -1680,14 +1820,7 @@ forRowAtIndexPath:(NSIndexPath *)indexPath {
 - (void)tableView:(UITableView *)tableView
   willDisplayCell:(UITableViewCell *)cell
 forRowAtIndexPath:(NSIndexPath *)indexPath {
-    WCLiquidGlassRestoreNativeGroupedCellBackground(cell);
-}
-
-- (void)viewDidLayoutSubviews {
-    [super viewDidLayoutSubviews];
-    for (UITableViewCell *cell in self.tableView.visibleCells) {
-        WCLiquidGlassRestoreNativeGroupedCellBackground(cell);
-    }
+    WCLiquidGlassMakeSettingsCellTransparent(cell);
 }
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
@@ -1741,7 +1874,6 @@ forRowAtIndexPath:(NSIndexPath *)indexPath {
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = @"WCLiquidGlass";
-    WCLiquidGlassConfigureTableBackground(self);
     self.tableView.rowHeight = UITableViewAutomaticDimension;
     self.tableView.estimatedRowHeight = 66.0;
     self.tableView.separatorColor = [UIColor.separatorColor colorWithAlphaComponent:0.30];
@@ -1794,26 +1926,11 @@ forRowAtIndexPath:(NSIndexPath *)indexPath {
         return;
     }
 
-    // UIKit inset-grouped rows use the greater of their normal inset and
-    // the safe area, not their sum. Measure an actual row when available
-    // so wider layouts and asymmetric safe areas share the same edges.
-    CGRect safeFrame = [self.tableView convertRect:self.tableView.safeAreaLayoutGuide.layoutFrame toView:header];
-    CGFloat left = MAX(CGRectGetMinX(header.bounds) + 20.0, CGRectGetMinX(safeFrame));
-    CGFloat right = MIN(CGRectGetMaxX(header.bounds) - 20.0, CGRectGetMaxX(safeFrame));
-    if (cell.superview) {
-        CGRect rowFrame = [cell convertRect:cell.bounds toView:header];
-        CGFloat rowLeft = CGRectGetMinX(rowFrame);
-        CGFloat rowRight = CGRectGetMaxX(rowFrame);
-        // Some UIKit versions report a full-width cell with an inset
-        // background. Only use row geometry if it is actually inset.
-        if (rowLeft >= left - 0.5 && rowRight <= right + 0.5 && rowRight > rowLeft) {
-            left = rowLeft;
-            right = rowRight;
-        }
-    }
-    CGFloat leading = left - CGRectGetMinX(header.bounds);
-    CGFloat trailing = right - CGRectGetMaxX(header.bounds);
-    if (right <= left) {
+    CGRect horizontal = WCLiquidGlassSettingsCardHorizontalFrame(self.tableView, cell);
+    CGRect cardFrame = [self.tableView convertRect:CGRectMake(horizontal.origin.x, 0.0, horizontal.size.width, 1.0) toView:header];
+    CGFloat leading = CGRectGetMinX(cardFrame) - CGRectGetMinX(header.bounds);
+    CGFloat trailing = CGRectGetMaxX(cardFrame) - CGRectGetMaxX(header.bounds);
+    if (CGRectGetWidth(horizontal) <= 0.0) {
         return;
     }
     if (fabs(self.brandCardLeadingConstraint.constant - leading) > 0.5 ||
@@ -1835,11 +1952,8 @@ forRowAtIndexPath:(NSIndexPath *)indexPath {
 
 - (UIView *)wc_makeHeaderView {
     UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0.0, 0.0, 320.0, WCLiquidGlassHeaderHeight())];
-    UIVisualEffectView *card = [[UIVisualEffectView alloc] initWithEffect:WCLiquidGlassSettingsEffect()];
+    UIVisualEffectView *card = WCLiquidGlassMakeSettingsCard();
     card.translatesAutoresizingMaskIntoConstraints = NO;
-    card.layer.cornerRadius = 28.0;
-    card.layer.cornerCurve = kCACornerCurveContinuous;
-    card.clipsToBounds = YES;
 
     __block UIImage *brandImage;
     [self.traitCollection performAsCurrentTraitCollection:^{
@@ -1982,16 +2096,16 @@ forRowAtIndexPath:(NSIndexPath *)indexPath {
 
 - (CGFloat)tableView:(UITableView *)tableView heightForFooterInSection:(NSInteger)section {
     if (section == 0) {
-        return WCLiquidGlassFooterHeight(@"入口可在微信任意页面呼出，可选择环形菜单或系统液态面板；菜单样式设置支持层级 UIMenu 或二级 Sheet，面板大小、悬浮按钮轨迹与紧凑布局均在其中设置。", 80.0);
+        return WCLiquidGlassFooterHeight(@"入口可在微信任意页面呼出，可选择环形菜单或系统液态面板；菜单样式设置支持层级 UIMenu 或二级 Sheet，面板大小、悬浮按钮轨迹与紧凑布局均在其中设置。", 80.0, tableView);
     }
     if (section == 1) {
-        return WCLiquidGlassFooterHeight(@"按钮与动作、液态适配进入结构化设置页；左滑引用/复读保留独立二级页，左滑菜单大小只影响左滑菜单。", 80.0);
+        return WCLiquidGlassFooterHeight(@"按钮与动作、液态适配进入结构化设置页；左滑引用/复读保留独立二级页，左滑菜单大小只影响左滑菜单。", 80.0, tableView);
     }
     if (section == 2) {
-        return WCLiquidGlassFooterHeight(@"WCGlass 返回修复与素材文件保护立即生效。聊天前后台与键盘布局修复默认开启、独立控制；完全退出并重新启动微信后生效。键盘修复可单独启用，但不会替代前后台的布局与滚动恢复。", 104.0);
+        return WCLiquidGlassFooterHeight(@"WCGlass 返回修复与素材文件保护立即生效。聊天前后台与键盘布局修复默认开启、独立控制；完全退出并重新启动微信后生效。键盘修复可单独启用，但不会替代前后台的布局与滚动恢复。", 104.0, tableView);
     }
     return section == 3
-        ? WCLiquidGlassFooterHeight(@"默认自动采集尽可能详细的异常与崩溃信息；页面层级诊断也在日志中。插件不主动读取聊天内容，系统异常原因可能包含运行时上下文。", 88.0)
+        ? WCLiquidGlassFooterHeight(@"默认自动采集尽可能详细的异常与崩溃信息；页面层级诊断也在日志中。插件不主动读取聊天内容，系统异常原因可能包含运行时上下文。", 88.0, tableView)
         : CGFLOAT_MIN;
 }
 

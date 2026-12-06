@@ -24,9 +24,9 @@ tags: [ios, uikit, liquid-glass, settings-ui, dynamic-color, cards]
 
 内容采用三层视觉结构：
 
-1. 顶部品牌卡：`UIVisualEffectView`、28pt 连续圆角、50pt 品牌图标、标题、副标题和独立版本胶囊。
+1. 顶部品牌卡：`UIVisualEffectView`、22pt 连续圆角、50pt 品牌图标、标题、副标题和独立版本胶囊。
 2. 功能分区：菜单、内容、维护使用简短分区标题和说明文字，避免把说明塞进单元格标题。
-3. 分区卡片：同一 section 的首尾单元格分别裁切上、下连续圆角，动态白色或深色材质背景形成完整 card。
+3. 分区卡片：同一 section 只使用一个 22pt 连续圆角的 UIVisualEffectView，位于透明单元格下方；滚动时根据可见分区及首尾行几何更新。八个表格式设置控制器继承 WCLiquidGlassSettingsTableController，品牌卡与分区卡共享边界，遵循实际行范围与安全区；预览控制卡也使用同一材质。
 
 玻璃效果优先动态创建 `UIGlassEffect`，不可用时回退 `UIBlurEffectStyleSystemMaterial`。颜色使用 `labelColor`、`secondaryLabelColor`、`systemBlueColor`、`systemRedColor` 和动态 provider；不要写死仅适合浅色模式的文字或背景颜色。
 
